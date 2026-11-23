@@ -1,0 +1,308 @@
+<title>Deck Engine</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: a single reading column; the engine diagram is the hero, then one section per concept. */
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --fg: #17202b; --muted: #5a6573; --line: #d8dde4;
+    --accent: #1d5fb0; --accent-soft: #e3ecf8;
+    --style: #a0560f; --style-soft: #fbeedd;
+    --struct: #2f7a4f; --struct-soft: #e2f2e8;
+    --premise: #8a3a8f; --premise-soft: #f4e5f4;
+    --fix: #5a6573; --fix-soft: #eceff3;
+    --display: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
+    --body: "Inter", -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #11161d; --surface: #19202a; --fg: #e6ebf1; --muted: #9aa6b4; --line: #2c3644;
+    --accent: #6fa6ec; --accent-soft: #1c2c42;
+    --style: #e2a05c; --style-soft: #3a2a18; --struct: #6cc08f; --struct-soft: #18301f;
+    --premise: #d58ad9; --premise-soft: #34203a; --fix: #9aa6b4; --fix-soft: #232b36;
+    color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --bg: #11161d; --surface: #19202a; --fg: #e6ebf1; --muted: #9aa6b4; --line: #2c3644;
+    --accent: #6fa6ec; --accent-soft: #1c2c42;
+    --style: #e2a05c; --style-soft: #3a2a18; --struct: #6cc08f; --struct-soft: #18301f;
+    --premise: #d58ad9; --premise-soft: #34203a; --fix: #9aa6b4; --fix-soft: #232b36;
+    color-scheme: dark }
+
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 48px 80px; }
+  main { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+  h1, h2, h3 { font-family: var(--display); line-height: 1.15; margin: 0; text-wrap: balance; }
+  h1 { font-size: clamp(34px, 6vw, 52px); font-weight: 800; letter-spacing: -0.02em; }
+  h2 { font-size: 26px; font-weight: 700; }
+  h3 { font-size: 18px; font-weight: 700; }
+  p { margin: 0; max-width: 68ch; }
+  code, .mono { font-family: var(--mono); font-size: 0.88em; }
+  .eyebrow { font: 500 12px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); }
+  section { display: flex; flex-direction: column; gap: 18px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  header { display: flex; flex-direction: column; gap: 14px; }
+
+  .diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; padding: 8px; }
+  .diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+  .node { cursor: pointer; }
+  .node rect { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; transition: fill .15s, stroke .15s; }
+  .node text { fill: var(--fg); font: 700 17px var(--display); }
+  .node .sub { fill: var(--muted); font: 400 11.5px var(--mono); }
+  .node:hover rect, .node:focus rect { stroke: var(--accent); }
+  .node:focus { outline: none; }
+  .node.on rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+  .edge { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+  .edge.style { stroke: var(--style); } .edge.struct { stroke: var(--struct); } .edge.premise { stroke: var(--premise); stroke-dasharray: 5 4; }
+  .elabel { font: 500 11.5px var(--mono); }
+  .elabel.style { fill: var(--style); } .elabel.struct { fill: var(--struct); } .elabel.premise { fill: var(--premise); } .elabel.muted { fill: var(--muted); }
+  .store rect { fill: var(--bg); stroke: var(--line); stroke-dasharray: 4 3; }
+  .store text { fill: var(--muted); font: 500 12px var(--mono); }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 32px; }
+  .panel > * { min-width: 0; }
+  .panel .head { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+  .panel .framing { font: 600 20px/1.3 var(--display); color: var(--accent); }
+  .panel h4 { margin: 0 0 6px; font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .panel ul { margin: 0; padding-left: 1.1em; }
+  .panel li + li { margin-top: 4px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tabs button { font: 600 14px var(--display); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+  .tabs button:focus-visible, .node:focus-visible rect { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .route { border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px; border-top: 4px solid; }
+  .route p { font-size: 14.5px; }
+  .route .ex { font-style: italic; color: var(--muted); }
+  .route .to { font: 500 12.5px var(--mono); }
+  .r-style { background: var(--style-soft); border-color: var(--style); } .r-style h3, .r-style .to { color: var(--style); }
+  .r-fix { background: var(--fix-soft); border-color: var(--fix); } .r-fix h3, .r-fix .to { color: var(--fix); }
+  .r-struct { background: var(--struct-soft); border-color: var(--struct); } .r-struct h3, .r-struct .to { color: var(--struct); }
+  .r-premise { background: var(--premise-soft); border-color: var(--premise); } .r-premise h3, .r-premise .to { color: var(--premise); }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .two > * { min-width: 0; }
+  pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font: 13px/1.65 var(--mono); }
+  pre .c { color: var(--muted); }
+  pre .k { color: var(--accent); font-weight: 500; }
+  pre .s { color: var(--style); }
+
+  .revs { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+  .rev { display: grid; grid-template-columns: 28px 56px 1fr auto; gap: 12px; align-items: baseline; padding: 12px 16px; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .rev:first-child { border-top: 0; }
+  .rev .star { color: var(--style); font-size: 16px; }
+  .rev .id { font: 500 13px var(--mono); font-variant-numeric: tabular-nums; }
+  .rev .gen { font: 400 12px var(--mono); color: var(--muted); }
+  .rev.starred { background: var(--style-soft); }
+
+  .steps { display: flex; flex-direction: column; gap: 0; counter-reset: s; }
+  .step { display: grid; grid-template-columns: 112px 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .step:first-child { border-top: 0; }
+  .step > * { min-width: 0; }
+  .pill { justify-self: start; font: 500 12px var(--mono); padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .step .you { font-weight: 500; }
+  .step .eng { color: var(--muted); font-size: 14.5px; }
+
+  .cmds { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; font-size: 14.5px; }
+  .cmds code { color: var(--accent); }
+  @media (max-width: 720px) {
+    .panel, .two { grid-template-columns: 1fr; }
+    .step { grid-template-columns: 1fr; gap: 6px; }
+    .cmds { grid-template-columns: 1fr; gap: 2px 0; }
+    .cmds dd { margin-bottom: 8px; }
+  }
+  .cmds dt, .cmds dd { margin: 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<main>
+  <header>
+    <span class="eyebrow">/deck-engine · skill</span>
+    <h1>Deck Engine</h1>
+    <p class="lede">Build a presentation in phases, each with its own kind of input. Every phase writes to a file, the generation prompt is compiled from those files, and feedback becomes rules, so each revision is more consistent than the last.</p>
+  </header>
+
+  <section aria-labelledby="flow">
+    <span class="eyebrow">The engine</span>
+    <h2 id="flow">Five phases, with ways back</h2>
+    <p>Solid arrows move forward. The coloured arrows from feedback are where each kind of note sends you. Select a phase to see how it frames the conversation.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 380" role="img" aria-label="Phase diagram: brainstorm, outline, prompt, generate, feedback in a row. Feedback routes style notes back to prompt, structure notes back to outline, and premise notes back to brainstorm via decompile. Each generation saves a revision.">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+          <marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--style)"/></marker>
+          <marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--struct)"/></marker>
+          <marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--premise)"/></marker>
+        </defs>
+
+        <!-- forward edges -->
+        <path class="edge" d="M168 100 H206" marker-end="url(#a)"/>
+        <path class="edge" d="M368 100 H406" marker-end="url(#a)"/>
+        <path class="edge" d="M568 100 H606" marker-end="url(#a)"/>
+        <path class="edge" d="M768 100 H806" marker-end="url(#a)"/>
+
+        <!-- back edges from feedback -->
+        <path class="edge style" d="M860 64 C 860 18, 490 18, 490 62" marker-end="url(#as)"/>
+        <text class="elabel style" x="676" y="26" text-anchor="middle">style rule → recompile</text>
+        <path class="edge struct" d="M900 138 C 900 220, 290 220, 290 140" marker-end="url(#at)"/>
+        <text class="elabel struct" x="596" y="210" text-anchor="middle">structure → outline</text>
+        <path class="edge premise" d="M940 138 C 940 300, 90 300, 90 140" marker-end="url(#ap)"/>
+        <text class="elabel premise" x="520" y="292" text-anchor="middle">premise → decompile → brainstorm</text>
+
+        <!-- nodes -->
+        <g class="node" data-phase="brainstorm" tabindex="0" role="button" aria-label="brainstorm"><rect x="12" y="64" width="156" height="74" rx="10"/><text x="90" y="98" text-anchor="middle">brainstorm</text><text class="sub" x="90" y="120" text-anchor="middle">brainstorm.md</text></g>
+        <g class="node" data-phase="outline" tabindex="0" role="button" aria-label="outline"><rect x="212" y="64" width="156" height="74" rx="10"/><text x="290" y="98" text-anchor="middle">outline</text><text class="sub" x="290" y="120" text-anchor="middle">outline.md</text></g>
+        <g class="node" data-phase="prompt" tabindex="0" role="button" aria-label="prompt"><rect x="412" y="64" width="156" height="74" rx="10"/><text x="490" y="98" text-anchor="middle">prompt</text><text class="sub" x="490" y="120" text-anchor="middle">prompt.md (compiled)</text></g>
+        <g class="node" data-phase="generate" tabindex="0" role="button" aria-label="generate"><rect x="612" y="64" width="156" height="74" rx="10"/><text x="690" y="98" text-anchor="middle">generate</text><text class="sub" x="690" y="120" text-anchor="middle">revisions/rNNN/</text></g>
+        <g class="node" data-phase="feedback" tabindex="0" role="button" aria-label="feedback"><rect x="812" y="64" width="156" height="74" rx="10"/><text x="890" y="98" text-anchor="middle">feedback</text><text class="sub" x="890" y="120" text-anchor="middle">feedback.md</text></g>
+
+        <!-- stores feeding prompt -->
+        <g class="store"><rect x="372" y="318" width="236" height="44" rx="8"/><text x="490" y="345" text-anchor="middle">style.md + keepers.md</text></g>
+        <path class="edge" d="M490 318 V 150" stroke-dasharray="3 3" marker-end="url(#a)"/>
+        <text class="elabel muted" x="498" y="250">survive every rebuild</text>
+      </svg>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Phases">
+      <button role="tab" data-phase="brainstorm" aria-selected="true">brainstorm</button>
+      <button role="tab" data-phase="outline" aria-selected="false">outline</button>
+      <button role="tab" data-phase="prompt" aria-selected="false">prompt</button>
+      <button role="tab" data-phase="generate" aria-selected="false">generate</button>
+      <button role="tab" data-phase="feedback" aria-selected="false">feedback</button>
+    </div>
+    <div class="panel" id="panel" role="tabpanel" aria-live="polite"></div>
+  </section>
+
+  <section aria-labelledby="routing">
+    <span class="eyebrow">Feedback routing</span>
+    <h2 id="routing">Every note goes somewhere specific</h2>
+    <p>This is what keeps revisions consistent. A note about one slide is used once and dropped. A note that would apply to any slide becomes a rule that every later prompt includes. When a note could be either, the engine asks you.</p>
+    <div class="routes">
+      <div class="route r-style"><h3>Style</h3><p>Applies to any slide, now and later.</p><p class="ex">“Too much text per slide.” “Charts need direct labels.”</p><span class="to">→ rule in style.md</span></div>
+      <div class="route r-fix"><h3>Fix</h3><p>This slide, this revision only.</p><p class="ex">“Slide 4: swap the photo.” “Typo in the title.”</p><span class="to">→ next prompt’s fixes, then cleared</span></div>
+      <div class="route r-struct"><h3>Structure</h3><p>The order or the set of slides.</p><p class="ex">“Move the demo earlier.” “We need a cost slide.”</p><span class="to">→ outline.md, recompile</span></div>
+      <div class="route r-premise"><h3>Premise</h3><p>The argument itself.</p><p class="ex">“Wrong pitch for this audience.”</p><span class="to">→ decompile to brainstorm</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="compile">
+    <span class="eyebrow">Compile and decompile</span>
+    <h2 id="compile">The prompt is generated from your files</h2>
+    <div class="two">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <p>You never write <code>prompt.md</code> from scratch. It is assembled from the outline, the style rules, the keeper slides and any one-off fixes, inside marked sections. The same prompt works in the Slides artifact, a .pptx, a portable HTML file, or pasted into Claude somewhere else.</p>
+        <p>Going back to brainstorm splits the prompt back into its sections. Edits you made directly to the prompt are spotted by comparing it with the last revision’s copy, and folded back into brainstorm or style so nothing is lost. Style rules and keepers carry over to the new outline.</p>
+      </div>
+<pre><span class="c">&lt;!-- deck-engine:section brief --&gt;</span>
+<span class="k">## Brief</span>
+- Audience: platform leads, skeptical of rewrites
+- The one thing: migrate in slices, not a big bang
+<span class="c">&lt;!-- deck-engine:section style --&gt;</span>
+<span class="k">## Style rules</span>
+<span class="s">- Max 3 bullets per slide (from r002)</span>
+<span class="s">- Label chart lines directly (from r003)</span>
+<span class="c">&lt;!-- deck-engine:section keepers --&gt;</span>
+<span class="k">## Keeper slides</span>
+- r002#4 "Cost of waiting": reproduce as given
+<span class="c">&lt;!-- deck-engine:section slides --&gt;</span>
+<span class="k">## Slides</span>
+### 1. Why now …</pre>
+    </div>
+  </section>
+
+  <section aria-labelledby="revs">
+    <span class="eyebrow">Revisions</span>
+    <h2 id="revs">Every generation is kept, the good ones are starred</h2>
+    <p>Each generation freezes the exact prompt, outline and style rules that produced it, next to the output and its render. Star the ones that worked and say why. Harvest single slides from any revision into <code>keepers.md</code>, and the next prompt tells the generator to reproduce them as they were.</p>
+    <div class="revs" aria-label="Example revision list">
+      <div class="rev"><span class="star"></span><span class="id">r001</span><span>First pass from the outline</span><span class="gen">html</span></div>
+      <div class="rev starred"><span class="star">★</span><span class="id">r002</span><span>Good opener; slide 4 harvested as a keeper</span><span class="gen">html</span></div>
+      <div class="rev"><span class="star"></span><span class="id">r003</span><span>Style rules applied, demo moved earlier</span><span class="gen">html</span></div>
+      <div class="rev starred"><span class="star">★</span><span class="id">r004</span><span>Final for the all-hands</span><span class="gen">slides</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="example">
+    <span class="eyebrow">Walkthrough</span>
+    <h2 id="example">One deck, start to finish</h2>
+    <div class="steps">
+      <div class="step"><span class="pill">brainstorm</span><div><p class="you">“I need a 15-minute talk to get platform leads behind an incremental migration.”</p><p class="eng">Asks about audience, the one thing to remember and existing material, then fills brainstorm.md, including what was ruled out.</p></div></div>
+      <div class="step"><span class="pill">outline</span><div><p class="you">“Put the cost-of-waiting story before the plan.”</p><p class="eng">Proposes an arc, then 9 slide blocks, each with one point, its content, a visual and speaker notes.</p></div></div>
+      <div class="step"><span class="pill">prompt</span><div><p class="you">“Looks right.”</p><p class="eng">Compiles prompt.md. On the first generation it asks which generator to use and remembers the choice for this deck.</p></div></div>
+      <div class="step"><span class="pill">generate</span><div><p class="you">(waits)</p><p class="eng">Freezes r001, writes the HTML deck and renders it to PDF to check its own work.</p></div></div>
+      <div class="step"><span class="pill">feedback</span><div><p class="you">“Way too wordy. Slide 6’s chart is unreadable. Slide 4 is great.”</p><p class="eng">Records “wordy” as a style rule and slide 6 as a one-off fix, offers to harvest slide 4 as a keeper, recompiles and generates r002.</p></div></div>
+      <div class="step"><span class="pill">brainstorm</span><div><p class="you">“Actually, this needs to work for execs too. Let’s rethink.”</p><p class="eng">Decompiles r002’s prompt into brainstorm notes. Style rules and keepers stay in place for the new outline.</p></div></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="files">
+    <span class="eyebrow">On disk</span>
+    <h2 id="files">One folder per deck</h2>
+    <div class="two">
+<pre><span class="c"># root chosen on first use, e.g. ~/presentations</span>
+<span class="k">migration-talk/</span>
+  state          <span class="c">phase, generator, title</span>
+  brainstorm.md  <span class="c">raw material</span>
+  outline.md     <span class="c">slide-by-slide narrative</span>
+  style.md       <span class="c">durable rules</span>
+  keepers.md     <span class="c">harvested slides</span>
+  prompt.md      <span class="c">compiled, portable</span>
+  feedback.md    <span class="c">routed notes per revision</span>
+  <span class="k">revisions/r002/</span>
+    prompt.md outline.md style.md
+    deck.html | deck.pptx | url.txt
+    render.pdf  screenshots/  meta</pre>
+      <dl class="cmds">
+        <dt><code>deck.sh config [dir]</code></dt><dd>Show or set where decks live</dd>
+        <dt><code>deck.sh new &lt;slug&gt;</code></dt><dd>Start a deck</dd>
+        <dt><code>deck.sh status &lt;slug&gt;</code></dt><dd>Where you are and what’s next</dd>
+        <dt><code>deck.sh snapshot &lt;slug&gt;</code></dt><dd>Freeze the next revision</dd>
+        <dt><code>deck.sh mark &lt;slug&gt; r002 "why"</code></dt><dd>Star a revision</dd>
+        <dt><code>deck.sh render &lt;slug&gt; r002</code></dt><dd>HTML deck to PDF</dd>
+      </dl>
+    </div>
+    <p>Generators: <strong>Slides artifact</strong> on claude.ai, <strong>PowerPoint</strong> (.pptx), <strong>portable HTML</strong> (16:9, speaker notes, one slide per PDF page) or <strong>prompt only</strong> to paste elsewhere. You pick one per deck and can override it for a single revision.</p>
+  </section>
+</main>
+
+<script>
+  const PHASES = {
+    brainstorm: { framing: "What’s the story, and who is it for?", mode: "Divergent: collect everything, judge nothing yet.",
+      asks: ["The goal: what should change after the talk", "Audience: what they know and what they’ll resist", "The one sentence they should remember", "Constraints: length, venue, brand"],
+      writes: ["brainstorm.md: goal, audience, ideas, material, ruled out, open questions"],
+      next: ["outline, once there’s enough to shape a story"] },
+    outline: { framing: "Does this order tell the story?", mode: "Convergent: choose an arc, then cut.",
+      asks: ["Agree on a 2–3 line arc before writing any slides", "Order, emphasis, gaps, what to cut", "Can each slide’s point fit in one sentence?"],
+      writes: ["outline.md: a deck brief, then per slide: point, content, visual, notes, keeper ref"],
+      next: ["prompt", "back to brainstorm if the arc won’t come together"] },
+    prompt: { framing: "Is this what the generator should see?", mode: "Compile: assemble the prompt from the files.",
+      asks: ["Review a summary: slide count, style rules, keepers, fixes", "Edit prompt.md directly if you want; decompiling keeps those edits"],
+      writes: ["prompt.md in marked sections: brief, style, keepers, slides, fixes, output"],
+      next: ["generate", "or stop here and take the prompt elsewhere"] },
+    generate: { framing: "Make revision N.", mode: "Produce: freeze the inputs, then build.",
+      asks: ["On the first run: which generator (Slides, pptx, HTML, prompt only)"],
+      writes: ["revisions/rNNN/ with the prompt, outline and style used, the output, and render.pdf"],
+      next: ["feedback"] },
+    feedback: { framing: "What’s working, slide by slide?", mode: "Critical and concrete: look at the slides first, then route each note.",
+      asks: ["Your notes, annotated screenshots or artifact comments", "Should this revision be starred?", "Any slides worth keeping?"],
+      writes: ["feedback.md entries tagged style / fix / structure / premise", "style.md rules, keepers.md slides, a star on the revision"],
+      next: ["prompt: recompile for style or fix notes", "outline: for structure notes", "brainstorm: decompile for premise notes"] }
+  };
+  const panel = document.getElementById("panel");
+  const list = (items) => "<ul>" + items.map((i) => "<li>" + i + "</li>").join("") + "</ul>";
+  function select(name) {
+    const p = PHASES[name];
+    panel.innerHTML =
+      '<div class="head"><span class="eyebrow">' + name + '</span><span class="framing">' + p.framing + "</span><p>" + p.mode + "</p></div>" +
+      "<div><h4>Asks you</h4>" + list(p.asks) + "</div>" +
+      "<div><h4>Writes</h4>" + list(p.writes) + "<h4 style='margin-top:14px'>Leads to</h4>" + list(p.next) + "</div>";
+    document.querySelectorAll(".node").forEach((n) => n.classList.toggle("on", n.dataset.phase === name));
+    document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.phase === name)));
+  }
+  document.querySelectorAll(".node, .tabs button").forEach((el) => {
+    el.addEventListener("click", () => select(el.dataset.phase));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(el.dataset.phase); } });
+  });
+  select("brainstorm");
+</script>

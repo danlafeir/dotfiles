@@ -19,7 +19,8 @@ brainstorm ──▶ outline ──▶ prompt ──▶ generate ──▶ feedb
     └──── decompile: prompt / revision → notes ◀──────┘  (rethink)
 ```
 
-A visual walkthrough of the engine lives in `engine.html` beside this file.
+A visual walkthrough of the engine lives in `engine.html` beside this file
+(published privately at https://claude.ai/artifact/9cCYPgHqbC4Sun3H8jq2Fx).
 
 ## Helper script
 
