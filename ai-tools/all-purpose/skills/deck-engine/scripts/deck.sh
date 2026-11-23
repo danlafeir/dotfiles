@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Bookkeeping for the deck-engine skill: config, deck folders, phase,
-# revision snapshots, stars, and HTML rendering. Content work is Claude's.
+# deck types, design systems, series, revision snapshots, stars, and HTML
+# rendering. Content work is Claude's.
 set -euo pipefail
 
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/deck-engine/config"
@@ -35,6 +36,32 @@ set_kv() {
 
 latest_rev() { ls -1 "$1/revisions" 2>/dev/null | grep -E "^r[0-9]{3}$" | sort | tail -n1 || true; }
 
+latest_starred() {
+  local rd found=""
+  for rd in "$1"/revisions/r[0-9][0-9][0-9]; do
+    [ "$(get_kv "$rd/meta" starred)" = true ] && found="$rd"
+  done
+  echo "$found"
+}
+
+# Deck types: seed in the skill, user override/additions in <root>/_types.
+# Prints the files to read, seed first, so later (user) rules win.
+type_files() {
+  local seed="$SKILL_DIR/references/deck-types/$1.md" user; user="$(root)/_types/$1.md"
+  [ -f "$seed" ] && echo "$seed"
+  [ -f "$user" ] && echo "$user"
+  return 0
+}
+
+design_dir() {
+  local d; d="$(root)/_design/$1"
+  if [ -d "$d" ]; then echo "$d"
+  elif [ "$1" = default ]; then echo "$SKILL_DIR/assets/design/default"
+  fi
+}
+
+stale_slides() { grep -n '^> STALE:' "$1/outline.md" 2>/dev/null || true; }
+
 rev_dir() {
   local d="$1" rev="$2"
   [[ "$rev" =~ ^[0-9]+$ ]] && rev="$(printf 'r%03d' "$((10#$rev))")"
@@ -55,9 +82,11 @@ cmd_config() {
 
 cmd_list() {
   local r d; r="$(root)"
+  printf '%-28s %-11s %-11s %-12s %s\n' DECK PHASE TYPE DESIGN LATEST
   for d in "$r"/*/; do
     [ -f "$d/state" ] || continue
-    printf '%-28s %-11s %s\n' "$(basename "$d")" "$(get_kv "$d/state" phase)" "$(latest_rev "$d")"
+    printf '%-28s %-11s %-11s %-12s %s\n' "$(basename "$d")" "$(get_kv "$d/state" phase)" \
+      "$(get_kv "$d/state" type)" "$(get_kv "$d/state" design)" "$(latest_rev "$d")"
   done
 }
 
@@ -82,8 +111,14 @@ cmd_status() {
   echo "deck:      $1  ($d)"
   echo "title:     $(get_kv "$d/state" title)"
   echo "phase:     $(get_kv "$d/state" phase)"
+  echo "type:      $(get_kv "$d/state" type)"
+  echo "design:    $(get_kv "$d/state" design)"
   echo "generator: $(get_kv "$d/state" generator)"
-  local url; url="$(get_kv "$d/state" artifact_url)"; [ -n "$url" ] && echo "artifact:  $url"
+  local k v; for k in series previous artifact_url; do
+    v="$(get_kv "$d/state" "$k")"; [ -z "$v" ] || printf '%-10s %s\n' "$k:" "$v"
+  done
+  local stale; stale="$(stale_slides "$d")"
+  [ -z "$stale" ] || echo "stale:     $(echo "$stale" | wc -l | tr -d ' ') outline slides still carry last period's content"
   echo "files:"
   local f; for f in brainstorm.md outline.md style.md keepers.md prompt.md feedback.md; do
     [ -f "$d/$f" ] && printf '  %-14s %5s lines  %s\n' "$f" "$(wc -l < "$d/$f" | tr -d ' ')" "$(date -r "$d/$f" '+%Y-%m-%d %H:%M')"
@@ -101,18 +136,102 @@ cmd_set() {
   local d; d="$(deck_dir "${1:-}")"
   [ -n "${2:-}" ] && [ -n "${3:-}" ] || die "usage: set <slug> <key> <value>"
   [[ "$2" =~ ^[a-z_]+$ ]] || die "bad key '$2'"
+  case "$2" in
+    type) [ -n "$(type_files "$3")" ] || die "unknown deck type '$3' (see: deck.sh types)" ;;
+    design) [ -n "$(design_dir "$3")" ] || die "unknown design '$3' (see: deck.sh design list)" ;;
+    generator) [[ " slides pptx html prompt " == *" $3 "* ]] || die "generator must be slides|pptx|html|prompt" ;;
+  esac
   set_kv "$d/state" "$2" "$3"; echo "$2=$3"
 }
 
+cmd_check() {
+  local d stale; d="$(deck_dir "${1:-}")"; stale="$(stale_slides "$d")"
+  if [ -n "$stale" ]; then
+    echo "outline.md still has content carried from a previous deck — update these slides first:" >&2
+    echo "$stale" >&2
+    return 1
+  fi
+  echo "ok"
+}
+
+cmd_types() {
+  local f n seed user r; r="$(root)"
+  for f in "$SKILL_DIR"/references/deck-types/*.md "$r"/_types/*.md; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f" .md)"
+    case " ${seen:-} " in *" $n "*) continue ;; esac; seen="${seen:-} $n"
+    seed="$SKILL_DIR/references/deck-types/$n.md"; user="$r/_types/$n.md"
+    if [ -f "$seed" ] && [ -f "$user" ]; then echo "$n  (seed + your overrides)"
+    elif [ -f "$seed" ]; then echo "$n  (seed)"
+    else echo "$n  (yours)"; fi
+  done
+}
+
+cmd_design() {
+  local sub="${1:-list}" r d; r="$(root)"
+  case "$sub" in
+    list)
+      echo "default  (built in)$( [ -d "$r/_design/default" ] && echo ', overridden' )"
+      for d in "$r"/_design/*/; do
+        [ -d "$d" ] || continue
+        [ "$(basename "$d")" = default ] && continue
+        printf '%-12s kind=%s %s\n' "$(basename "$d")" "$(get_kv "$d/source" kind)" "$(get_kv "$d/source" ref)"
+      done ;;
+    new)
+      [[ "${2:-}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "design name must be kebab-case: '${2:-}'"
+      d="$r/_design/$2"; [ -e "$d" ] && die "design '$2' already exists"
+      mkdir -p "$d"; cp "$SKILL_DIR"/assets/design/default/* "$d/"
+      echo "$d" ;;
+    *) die "usage: design list | design new <name>" ;;
+  esac
+}
+
+# Start the next deck in a series from the source deck's latest starred
+# revision: structure and rules carry over, content is marked stale.
+cmd_next() {
+  local from="${1:-}" slug="${2:-}" title="${3:-${2:-}}" src rd d series k
+  src="$(deck_dir "$from")"
+  rd="$(latest_starred "$src")"
+  [ -n "$rd" ] || die "'$from' has no starred revision — star the one to carry forward (deck.sh mark $from <rev>)"
+  d="$(cmd_new "$slug" "$title")"
+  series="$(get_kv "$src/state" series)"; series="${series:-$from}"
+  set_kv "$d/state" series "$series"
+  set_kv "$d/state" previous "$from@$(basename "$rd")"
+  for k in type design generator; do
+    [ -z "$(get_kv "$src/state" "$k")" ] || set_kv "$d/state" "$k" "$(get_kv "$src/state" "$k")"
+  done
+  set_kv "$d/state" phase outline
+  # Working style.md, not the snapshot's: rules learned after the star still apply.
+  cp "$src/style.md" "$d/style.md"
+  awk -v src="$from $(basename "$rd")" '
+    { print }
+    /^### / { print "> STALE: content from " src " — update for this period, then delete this line" }
+  ' "$rd/outline.md" > "$d/outline.md"
+  { printf '# Keeper slides\n\nSlides harvested from earlier revisions, reproduced verbatim.\n\n'
+    printf '## Layout references from %s %s\n\n' "$from" "$(basename "$rd")"
+    printf 'Reuse the layout and treatment of these slides only. Their content and numbers\n'
+    printf 'are from the previous period; never reproduce them.\n\n'
+    sed '1,/^Slides harvested/d' "$rd/keepers.md" 2>/dev/null || true
+  } > "$d/keepers.md"
+  printf '\n## Carried from %s %s\n\nStructure, style rules and keeper layouts carried over. Note here what is new\nthis period, what changed, and what to drop.\n' "$from" "$(basename "$rd")" >> "$d/brainstorm.md"
+  echo "$d"
+}
+
 cmd_snapshot() {
-  local d last n rd f; d="$(deck_dir "${1:-}")"
+  local d last n rd f design dd; d="$(deck_dir "${1:-}")"
   [ -f "$d/prompt.md" ] || die "no prompt.md yet — compile the prompt first"
+  cmd_check "$1" >/dev/null || die "refusing to snapshot: outline has stale slides (deck.sh check $1)"
   last="$(latest_rev "$d")"; n=$(( ${last:+10#${last#r}} + 1 ))
   rd="$d/revisions/$(printf 'r%03d' "$n")"
   mkdir -p "$rd/screenshots"
   for f in prompt.md outline.md style.md keepers.md; do [ -f "$d/$f" ] && cp "$d/$f" "$rd/"; done
   set_kv "$rd/meta" created "$(date '+%Y-%m-%d %H:%M')"
   set_kv "$rd/meta" generator "${2:-$(get_kv "$d/state" generator)}"
+  set_kv "$rd/meta" type "$(get_kv "$d/state" type)"
+  design="$(get_kv "$d/state" design)"; design="${design:-default}"
+  set_kv "$rd/meta" design "$design"
+  dd="$(design_dir "$design")"
+  [ -z "$dd" ] || set_kv "$rd/meta" design_fetched "$(get_kv "$dd/source" fetched)"
   echo "$rd"
 }
 
@@ -165,7 +284,11 @@ usage: deck.sh <command> [args]
   new <slug> [title]            create a deck
   status <slug>                 show phase, files, revisions
   phase <slug> <phase>          set phase ($PHASES)
-  set <slug> <key> <value>      set a state key (generator, artifact_url, ...)
+  set <slug> <key> <value>      set a state key (type, design, generator, artifact_url, ...)
+  types                         list deck types (seed / yours)
+  design list | new <name>      list design systems / create one from the default
+  next <from-slug> <slug> [t]   start the next deck in a series from <from>'s latest ★ revision
+  check <slug>                  fail if outline.md still has stale carried-over slides
   snapshot <slug> [generator]   freeze sources into the next revision
   revs <slug>                   list revisions (★ = starred)
   mark <slug> <rev> [label]     star a revision
@@ -177,7 +300,7 @@ EOF
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
-  config|list|new|status|phase|set|snapshot|revs|mark|unmark|render) "cmd_$cmd" "$@" ;;
+  config|list|new|status|phase|set|types|design|next|check|snapshot|revs|mark|unmark|render) "cmd_$cmd" "$@" ;;
   ""|-h|--help|help) usage ;;
   *) usage; exit 1 ;;
 esac

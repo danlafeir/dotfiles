@@ -15,8 +15,12 @@ at it for feedback.
 > using normal-flow text, not absolute-positioned fragments, so it can be
 > rebuilt slide-for-slide in PowerPoint or Keynote.
 
-**Produce:** copy `assets/deck-template.html` to `revisions/rNNN/deck.html`
-and fill the slides. Keep the template's print CSS: it prints one slide per
+**Produce:** copy `assets/deck-template.html` to `revisions/rNNN/deck.html`,
+replace its `deck-engine:tokens` `:root` block with the deck design's
+`tokens.css` (for web fonts, a Google Fonts `<link>`, or an embedded data-URI `@font-face` if the deck must render offline),
+and fill the slides. Style through the `--deck-*` tokens and the template's
+classes (`callout`, `em`, tables, `status-good|warn|bad`), never literal
+colours, so a design change is a token swap. Keep the template's print CSS: it prints one slide per
 page, which is how the PDF render and PowerPoint import work. Keep the
 `data-slide` numbers in sync with the outline so feedback can cite them.
 
@@ -38,6 +42,11 @@ Only when the Artifact tool is available. If it isn't, say so and offer
 > speaker notes from each slide's Notes.
 
 **Produce:**
+- Design: if the deck's design has `kind=artifact`, its `ref` is a claude.ai
+  Design System artifact — use it where the quickstart / Slides type
+  instructions let you choose a design system. Otherwise the prompt's
+  design section carries the tokens and rules as text; don't assume the
+  Slides type can read a local `tokens.css`.
 - First revision: `Artifact action:"quickstart" intent:"slides"`, then follow
   what it returns (create from the Slides `type_url`, fill per the type's
   instructions). Pass `label: "rNNN"` on the publish that completes the
@@ -64,7 +73,10 @@ read those threads — or to export a PDF and share it.
 > possible.
 
 **Produce:** load the `anthropic-skills:pptx` skill and follow it, writing to
-`revisions/rNNN/deck.pptx`. Give it `prompt.md` as the content spec.
+`revisions/rNNN/deck.pptx`. Give it `prompt.md` as the content spec. If the
+deck's design has `kind=pptx-template`, build on that template (its `ref`)
+so its masters and named layouts are used; otherwise apply the design's
+tokens as the theme colours and fonts.
 
 **View:** use the pptx skill's own rendering/thumbnail approach, saving
 images into `revisions/rNNN/screenshots/`.

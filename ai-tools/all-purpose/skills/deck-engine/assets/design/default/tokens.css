@@ -1,0 +1,21 @@
+/* deck-engine token contract. Every design system maps onto exactly these
+   names; the HTML deck template reads nothing else. */
+:root {
+  --deck-bg: #ffffff;
+  --deck-fg: #1a1f26;
+  --deck-muted: #5d6673;
+  --deck-surface: #f1f3f6;   /* callouts, table headers, panels */
+  --deck-accent: #2457c5;    /* the one emphasis colour */
+  --deck-font-heading: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --deck-font-body: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --deck-font-mono: Menlo, Consolas, monospace;
+  --deck-series-1: #2457c5;
+  --deck-series-2: #d9822b;
+  --deck-series-3: #3a9e6e;
+  --deck-series-4: #8e5bb5;
+  --deck-series-5: #c4475b;
+  --deck-series-6: #6b7785;
+  --deck-good: #2e8540;
+  --deck-warn: #c98a00;
+  --deck-bad: #c0392b;
+}

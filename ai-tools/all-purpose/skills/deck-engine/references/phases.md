@@ -7,7 +7,18 @@ what you write. Read the section for the phase you're entering.
 
 **Framing:** "What's the story, and who is it for?" Divergent — collect, don't judge.
 
-Ask (a few at a time, not a questionnaire):
+Settle the shared layers first, briefly — they shape every later question:
+- **Deck type:** `deck.sh types`, suggest the one that fits from the request
+  (a decision for leaders → executive; a design review → technical; a
+  recurring oversight forum → governance; persuading → proposal; looking
+  back → review), confirm, `deck.sh set <slug> type <type>`. "None" is fine
+  for a one-off that fits nothing.
+- **Design system:** `deck.sh design list`; if there's only the default and
+  this is for work, ask whether there's a company system to reference
+  (see `design-systems.md`) — but don't let setting one up derail the
+  brainstorm; the default works until then. `deck.sh set <slug> design <name>`.
+
+Then ask (a few at a time, not a questionnaire):
 - Goal: what should change after this talk — a decision, a belief, an action?
 - Audience: who, what they already know, what they care about, what they'll resist.
 - The one thing: if they remember one sentence, what is it?
@@ -26,8 +37,10 @@ an outline.
 
 **Framing:** "Does this order tell the story?" Convergent — structure and cut.
 
-1. Propose an arc first in two or three lines (e.g. problem → stakes →
-   approach → proof → ask). Get a nod before writing slides.
+1. Propose an arc first in two or three lines. With a deck type, start
+   from its Arc and adapt it to this material — say where you departed from
+   it and why. Without one, build it from the brainstorm (e.g. problem →
+   stakes → approach → proof → ask). Get a nod before writing slides.
 2. Write `outline.md`: a short deck brief at the top (audience, goal, one
    thing, length), then one block per slide:
 
@@ -48,10 +61,14 @@ Exit when the outline reads as the talk they want to give.
 
 **Framing:** "Is this what you want the generator to see?"
 
-Compile `prompt.md` from `assets/prompt-template.md`. Keep the section
-markers (`<!-- deck-engine:section … -->`) — decompiling depends on them.
-Fill:
+Run `deck.sh check <slug>` first; it fails while carried-over slides are
+still stale. Then compile `prompt.md` from `assets/prompt-template.md`.
+Keep the section markers (`<!-- deck-engine:section … -->`) — decompiling
+depends on them. Fill:
 - **brief** from the outline's deck brief.
+- **design** from the deck's design system (`deck.sh status` names it):
+  tokens, then `upstream.md` guidance, then `overlay.md`.
+- **type** from the deck type: seed file, then `<root>/_types/<type>.md`.
 - **style** from `style.md` verbatim.
 - **keepers** from `keepers.md` (content verbatim, with outline position).
 - **slides** from `outline.md`.
@@ -71,11 +88,14 @@ See SKILL.md "Generating" and `references/generators.md`.
 **Framing:** "What's working and what isn't, slide by slide?" Critical and concrete.
 
 1. Look at the revision first (render or read it) and list what you see
-   that's off — with slide numbers. Keep it short.
+   that's off — with slide numbers. Apply the deck type's Review lens and
+   check its Common failures. Keep it short.
 2. Ask the user for their notes. Accept text, annotated screenshots
    (save to `revisions/rNNN/screenshots/`), or artifact comments.
 3. Route each note (style / fix / structure / premise — see SKILL.md),
    play the routing back as a compact table, and let the user correct it.
+   For style notes that sound general, ask the scope: this deck, this deck
+   type, or this design system.
 4. Ask whether to mark this revision, and whether any slides are keepers.
 5. Apply the routes, then propose the next move: recompile + regenerate
    (style/fix only), revise outline (structure), or decompile (premise).

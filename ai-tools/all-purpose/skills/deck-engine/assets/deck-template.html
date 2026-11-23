@@ -5,18 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <style>
+  /* deck-engine:tokens — replace this block with the deck design's tokens.css */
   :root {
-    --bg: #ffffff; --fg: #1a1a1a; --muted: #5c5c5c; --accent: #2457c5;
-    --font: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    --deck-bg: #ffffff;
+    --deck-fg: #1a1f26;
+    --deck-muted: #5d6673;
+    --deck-surface: #f1f3f6;   /* callouts, table headers, panels */
+    --deck-accent: #2457c5;    /* the one emphasis colour */
+    --deck-font-heading: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --deck-font-body: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --deck-font-mono: Menlo, Consolas, monospace;
+    --deck-series-1: #2457c5;
+    --deck-series-2: #d9822b;
+    --deck-series-3: #3a9e6e;
+    --deck-series-4: #8e5bb5;
+    --deck-series-5: #c4475b;
+    --deck-series-6: #6b7785;
+    --deck-good: #2e8540;
+    --deck-warn: #c98a00;
+    --deck-bad: #c0392b;
   }
   @page { size: 1280px 720px; margin: 0; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: #2b2b2b; font-family: var(--font); color: var(--fg); }
+  html, body { margin: 0; background: #2b2b2b; font-family: var(--deck-font-body); color: var(--deck-fg); }
   .slide {
     width: 1280px; height: 720px; margin: 24px auto; padding: 72px 96px;
-    background: var(--bg); display: flex; flex-direction: column; gap: 32px;
+    background: var(--deck-bg); display: flex; flex-direction: column; gap: 32px;
     overflow: hidden; position: relative;
   }
+  .slide h1, .slide h2 { font-family: var(--deck-font-heading); }
   .slide h1 { font-size: 56px; line-height: 1.1; margin: 0; }
   .slide h2 { font-size: 40px; line-height: 1.15; margin: 0; }
   .slide .body { flex: 1; font-size: 28px; line-height: 1.4; }
@@ -24,8 +41,14 @@
   .slide .body li + li { margin-top: 12px; }
   .slide .visual { flex: 1; display: flex; align-items: center; justify-content: center; }
   .slide.title { justify-content: center; }
-  .slide.title .subtitle { font-size: 28px; color: var(--muted); }
-  .slide .num { position: absolute; right: 40px; bottom: 28px; font-size: 16px; color: var(--muted); }
+  .slide.title .subtitle { font-size: 28px; color: var(--deck-muted); }
+  .slide .num { position: absolute; right: 40px; bottom: 28px; font-size: 16px; color: var(--deck-muted); }
+  .slide .callout { background: var(--deck-surface); padding: 20px 24px; border-left: 6px solid var(--deck-accent); }
+  .slide .em { color: var(--deck-accent); font-weight: 700; }
+  .slide table { border-collapse: collapse; font-size: 22px; width: 100%; }
+  .slide th { background: var(--deck-surface); text-align: left; }
+  .slide th, .slide td { padding: 8px 12px; border-bottom: 1px solid var(--deck-surface); }
+  .status-good { color: var(--deck-good); } .status-warn { color: var(--deck-warn); } .status-bad { color: var(--deck-bad); }
   .notes { display: none; }
   body.present .slide { display: none; margin: 0; }
   body.present .slide.active { display: flex; }
