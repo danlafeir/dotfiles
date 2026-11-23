@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1a1a1a; --muted: #5c5c5c; --accent: #2457c5;
+    --font: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #2b2b2b; font-family: var(--font); color: var(--fg); }
+  .slide {
+    width: 1280px; height: 720px; margin: 24px auto; padding: 72px 96px;
+    background: var(--bg); display: flex; flex-direction: column; gap: 32px;
+    overflow: hidden; position: relative;
+  }
+  .slide h1 { font-size: 56px; line-height: 1.1; margin: 0; }
+  .slide h2 { font-size: 40px; line-height: 1.15; margin: 0; }
+  .slide .body { flex: 1; font-size: 28px; line-height: 1.4; }
+  .slide .body ul { margin: 0; padding-left: 1.1em; }
+  .slide .body li + li { margin-top: 12px; }
+  .slide .visual { flex: 1; display: flex; align-items: center; justify-content: center; }
+  .slide.title { justify-content: center; }
+  .slide.title .subtitle { font-size: 28px; color: var(--muted); }
+  .slide .num { position: absolute; right: 40px; bottom: 28px; font-size: 16px; color: var(--muted); }
+  .notes { display: none; }
+  body.present .slide { display: none; margin: 0; }
+  body.present .slide.active { display: flex; }
+  body.present { display: grid; place-items: center; height: 100vh; }
+  @media print {
+    html, body { background: none; }
+    .slide { margin: 0; page-break-after: always; break-after: page; }
+    body.present .slide { display: flex; }
+  }
+</style>
+</head>
+<body>
+
+<section class="slide title" data-slide="1">
+  <h1>{{title}}</h1>
+  <div class="subtitle">{{subtitle}}</div>
+  <aside class="notes">{{speaker notes}}</aside>
+</section>
+
+<section class="slide" data-slide="2">
+  <h2>{{slide title}}</h2>
+  <div class="body">
+    <ul>
+      <li>{{point}}</li>
+    </ul>
+  </div>
+  <span class="num">2</span>
+  <aside class="notes">{{speaker notes}}</aside>
+</section>
+
+<script>
+  // Press P for one-slide-at-a-time presenting; arrows / space to move.
+  (function () {
+    const slides = [...document.querySelectorAll('.slide')];
+    let i = 0;
+    const show = () => slides.forEach((s, n) => s.classList.toggle('active', n === i));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'p' || e.key === 'P') { document.body.classList.toggle('present'); show(); }
+      if (!document.body.classList.contains('present')) return;
+      if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) i = Math.min(i + 1, slides.length - 1);
+      if (['ArrowLeft', 'PageUp'].includes(e.key)) i = Math.max(i - 1, 0);
+      show();
+    });
+  })();
+</script>
+</body>
+</html>
