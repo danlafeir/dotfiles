@@ -104,6 +104,20 @@
   .step .you { font-weight: 500; }
   .step .eng { color: var(--muted); font-size: 14.5px; }
 
+  .layers { display: flex; flex-direction: column; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 150px 1fr minmax(0, 220px); gap: 16px; align-items: baseline; padding: 14px 18px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+  .layer > * { min-width: 0; }
+  .layer h3 { font-size: 16px; }
+  .layer p { font-size: 14.5px; }
+  .layer .where { font: 400 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .layer.l1 { margin-inline: 0; } .layer.l2 { margin-left: 24px; } .layer.l3 { margin-left: 48px; border-color: var(--accent); background: var(--accent-soft); }
+  .types { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
+  .types th, .types td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .types thead th { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); border-top: 0; }
+  .types tbody th { font: 700 15px var(--display); white-space: nowrap; }
+  .tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .stale { color: var(--style); }
+  @media (max-width: 720px) { .layer { grid-template-columns: 1fr; gap: 4px; } .layer.l2 { margin-left: 12px; } .layer.l3 { margin-left: 24px; } }
   .cmds { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; font-size: 14.5px; }
   .cmds code { color: var(--accent); }
   @media (max-width: 720px) {
@@ -179,10 +193,55 @@
     <h2 id="routing">Every note goes somewhere specific</h2>
     <p>This is what keeps revisions consistent. A note about one slide is used once and dropped. A note that would apply to any slide becomes a rule that every later prompt includes. When a note could be either, the engine asks you.</p>
     <div class="routes">
-      <div class="route r-style"><h3>Style</h3><p>Applies to any slide, now and later.</p><p class="ex">“Too much text per slide.” “Charts need direct labels.”</p><span class="to">→ rule in style.md</span></div>
+      <div class="route r-style"><h3>Style</h3><p>Applies to any slide, now and later.</p><p class="ex">“Too much text per slide.” “Exec decks never open with an agenda.”</p><span class="to">→ a rule for this deck, this deck type, or this design system</span></div>
       <div class="route r-fix"><h3>Fix</h3><p>This slide, this revision only.</p><p class="ex">“Slide 4: swap the photo.” “Typo in the title.”</p><span class="to">→ next prompt’s fixes, then cleared</span></div>
       <div class="route r-struct"><h3>Structure</h3><p>The order or the set of slides.</p><p class="ex">“Move the demo earlier.” “We need a cost slide.”</p><span class="to">→ outline.md, recompile</span></div>
       <div class="route r-premise"><h3>Premise</h3><p>The argument itself.</p><p class="ex">“Wrong pitch for this audience.”</p><span class="to">→ decompile to brainstorm</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="layers">
+    <span class="eyebrow">Shared layers</span>
+    <h2 id="layers">Every deck sits on a design system and a deck type</h2>
+    <p>Colours and fonts come only from the design system. Rules about how to use them stack from general to specific, and the more specific layer wins a conflict. The built-in starting points never change; anything you teach the engine is saved in your decks folder, so company rules stay out of the dotfiles repo.</p>
+    <div class="layers">
+      <div class="layer l1"><h3>Design system</h3><p>Colours, type, layouts, chart palette. Your own, or an upstream company system (a claude.ai design system, a .potx template, a brand site or PDF) with your opinions in a separate overlay that a refresh never touches.</p><span class="where">_design/&lt;name&gt;/ tokens.css · upstream.md · overlay.md</span></div>
+      <div class="layer l2"><h3>Deck type</h3><p>How this kind of deck is argued: its arc, titles, density, numbers, default rules, and the lens the feedback phase reviews it through.</p><span class="where">built-in playbook + _types/&lt;type&gt;.md</span></div>
+      <div class="layer l3"><h3>This deck</h3><p>Rules learned from feedback on this deck alone.</p><span class="where">&lt;slug&gt;/style.md</span></div>
+    </div>
+    <div class="tablewrap">
+      <table class="types">
+        <thead><tr><th>Type</th><th>Opens with</th><th>Titles</th><th>Density</th><th>Review lens</th></tr></thead>
+        <tbody>
+          <tr><th>Executive</th><td>The answer and the ask, by slide 2</td><td>Each title states the conclusion</td><td>Low; 8–10 slides, detail in an appendix</td><td>Could they decide from slides 1–3 alone?</td></tr>
+          <tr><th>Technical</th><td>Context and problem, drawn</td><td>Descriptive, real component names</td><td>Higher; diagrams over bullets</td><td>Were the alternatives treated fairly?</td></tr>
+          <tr><th>Governance</th><td>Status at a glance, what changed</td><td>Fixed, identical every period</td><td>Medium; registers in tables</td><td>What changed since last time?</td></tr>
+          <tr><th>Proposal</th><td>A concrete hook that makes the problem felt</td><td>Each title states the conclusion</td><td>Lightest; the speaker carries the story</td><td>After slide 3, does the audience care?</td></tr>
+          <tr><th>Review</th><td>The period in three lines</td><td>Fixed scaffold, conclusions for highlights</td><td>One dense goals table, the rest light</td><td>Is a miss being softened or left out?</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="series">
+    <span class="eyebrow">Recurring decks</span>
+    <h2 id="series">Next period starts from the last good one</h2>
+    <div class="two">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <p>Governance updates and quarterly reviews only work if the structure stays put so readers can compare periods. <code>deck.sh next</code> starts the new deck from the previous deck’s starred revision. The type, design, style rules and section order carry over, and keeper slides carry over as layouts only.</p>
+        <p>Every slide comes across marked stale. The engine won’t compile or snapshot the deck until each one has this period’s content, so last quarter’s numbers can’t end up in this quarter’s deck.</p>
+      </div>
+<pre><span class="k">$ deck.sh next steering-q3 steering-q4</span>
+<span class="c"># outline.md</span>
+### 1. Status at a glance
+<span class="stale">&gt; STALE: content from steering-q3 r004</span>
+- Amber: two milestones slipped
+### 2. Milestones
+<span class="stale">&gt; STALE: content from steering-q3 r004</span>
+…
+<span class="k">$ deck.sh check steering-q4</span>
+<span class="c">outline.md still has content carried from a
+previous deck — update these slides first</span></pre>
     </div>
   </section>
 
@@ -260,6 +319,9 @@
         <dt><code>deck.sh snapshot &lt;slug&gt;</code></dt><dd>Freeze the next revision</dd>
         <dt><code>deck.sh mark &lt;slug&gt; r002 "why"</code></dt><dd>Star a revision</dd>
         <dt><code>deck.sh render &lt;slug&gt; r002</code></dt><dd>HTML deck to PDF</dd>
+        <dt><code>deck.sh types</code></dt><dd>Built-in and your own deck types</dd>
+        <dt><code>deck.sh design new &lt;name&gt;</code></dt><dd>Start a design system</dd>
+        <dt><code>deck.sh next &lt;from&gt; &lt;slug&gt;</code></dt><dd>Next deck in a series</dd>
       </dl>
     </div>
     <p>Generators: <strong>Slides artifact</strong> on claude.ai, <strong>PowerPoint</strong> (.pptx), <strong>portable HTML</strong> (16:9, speaker notes, one slide per PDF page) or <strong>prompt only</strong> to paste elsewhere. You pick one per deck and can override it for a single revision.</p>

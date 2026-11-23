@@ -108,9 +108,13 @@ bootstrap:
   credential files) and the `deck-engine` skill: a phased presentation
   workflow (brainstorm → outline → compiled prompt → generate → feedback,
   with moves back between phases), whose feedback builds durable style
-  rules and whose revisions can be starred and mined for slides. Decks
-  live under a root you pick on first use; `engine.html` in the skill
-  folder explains the flow.
+  rules and whose revisions can be starred and mined for slides. Each
+  deck builds on a design system (your own, or an upstream company one
+  with your opinions overlaid) and a deck-type playbook (executive,
+  technical, governance, proposal, review); recurring decks start from
+  the last period's. Decks, learned rules and design systems live under
+  a root you pick on first use, outside this repo; `engine.html` in the
+  skill folder explains the flow.
 - `developer/`: the review agents (security, design, documentation,
   performance, db-integrity, NFR, dependency audit), the `pre-push-review`,
   `pre-push-audit` and `document-changes` skills, the
