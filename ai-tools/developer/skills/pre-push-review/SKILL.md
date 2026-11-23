@@ -1,6 +1,6 @@
 ---
 name: pre-push-review
-description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, and design/correctness review agents — plus optional performance and database-integrity agents on request — over local commits before a push, then walks the user through every commit one at a time, showing verbatim only the parts worth a human's attention (each with why) and listing the routine rest, with the full diff one answer away and the option to question any change in the context of the surrounding code — and only then records a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only — it never edits files or folds anything into a commit, since findings like "this migration has no rollback" can't be auto-applied the way a dependency bump can. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
+description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, and design/correctness review agents — plus optional performance and database-integrity agents on request — over local commits before a push, then lists every commit in one overview and stops only on the commits that need the user's decision or where the right answer is uncertain (showing those hunks verbatim, each with the question), with one approval for the routine rest, full diffs one answer away, and the option to question any change in the context of the surrounding code — and only then records a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only — it never edits files or folds anything into a commit, since findings like "this migration has no rollback" can't be auto-applied the way a dependency bump can. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
 ---
 
 # /pre-push-review
@@ -9,14 +9,16 @@ Required when a push changes deployed code; skipped for pushes that only
 touch documentation, tests, or build/CI config. For a push that needs it,
 runs three required read-only review agents — security, documentation, and
 code design/correctness — over the commits about to be pushed (performance
-and database-integrity agents are optional extras), then walks you through every commit yourself, one at a time, and records
-whether the push-review gate should let the push through. The walkthrough
-puts your attention where it matters: each commit shows verbatim only the
-changes worth a human's eyes, says why each one is there, and lists the
-routine rest in one line each, so nothing is hidden and the full diff is
-one answer away. The agents' default outcome is "nothing found"; the
-walkthrough is never skipped — the gate only passes once you've approved
-every commit in the range.
+and database-integrity agents are optional extras), then takes you through every commit and records whether the push-review
+gate should let the push through. The walkthrough only asks for your
+attention where it's needed: one overview lists every commit in a line,
+the commits that need your decision (or where the right answer is
+uncertain) are shown one at a time with the hunks and the question, and
+the routine rest are approved together. Nothing is hidden: every commit is
+listed and any full diff is one answer away. The agents' default outcome is
+"nothing found"; the walkthrough is never skipped — the gate only passes
+once you've approved every commit in the range, individually or in the
+batch.
 
 This skill never changes code. Its one write is the first-run NFR file
 (Step 2), which it commits on its own so the walkthrough covers it. If a finding or a flagged commit needs a
@@ -212,12 +214,12 @@ change.
 ## Step 5 — walk the user through every commit
 
 This is the human review the gate exists to guarantee: the user approves
-each commit, in order, and can question any of them first. The agents catch
-patterns; this catches "I didn't mean to commit that" and "I don't
-understand why this changed." A human reading every line of every diff
-skims the important lines along with the boilerplate, so the walkthrough
-triages: show verbatim what needs a human, account for everything else in a
-line, and never let triage hide a change silently.
+every commit in the range and can question any of them first. The agents
+catch patterns; this catches "I didn't mean to commit that" and "I don't
+understand why this changed." Asking the user to inspect every commit
+spends their attention on changes that need no decision, so the
+walkthrough only stops where their input is needed: every commit is still
+listed and approved, but routine ones are approved together.
 
 **Which commits.** Always the gate's range, never `$ARGUMENTS`:
 
@@ -228,120 +230,98 @@ git rev-list --reverse "$(~/.claude/hooks/push-review-gate.sh range <repo-root>)
 `mark-passed` records exactly this list and the gate re-derives it at push
 time, so walking a narrower list would let the marker claim commits the user
 never saw. (If `$ARGUMENTS` named a different range, the agents reviewed that
-range but the walkthrough still covers this one.) Oldest first; say the count
-up front ("7 commits, oldest first").
+range but the walkthrough still covers this one.)
 
 **Show it in your own message.** Bash output isn't reliably visible to the
 user, so a `git show` in a tool call would put the diff in front of you and
-nothing in front of them. Fetch with Bash, then reproduce it in your reply
-text.
+nothing in front of them. Fetch with Bash, then reproduce what you show in
+your reply text.
 
-### Triage: what needs human inspection
+### Triage: does this commit need the user?
 
-Read each commit's full diff yourself — triage is a judgment over every
-hunk, not over the stat. A hunk is **highlighted** (shown verbatim) when
-any of these hold:
+Read every commit's full diff yourself — fetch the header with
+`git show --no-patch --format='%h %s%n%an, %ad%n%n%b' --date=short <sha>`,
+the stat with `git show --stat --format= <sha>`, and the patch with
+`git show --format= <sha>` (per file, `-- <path>`, when the stat shows more
+than ~400 changed lines). For a **merge commit** (`git show --no-patch
+--format=%P <sha>` lists two or more parents) `git show` prints a combined
+diff that is empty for a clean merge, so triage `git diff <sha>^1 <sha>`
+instead and say it's a merge.
 
-- **Flagged or acknowledged** — a Step 4 finding points at it, even one the
-  user accepted: they accepted it in summary and should see it in place.
-- **Security-sensitive** — auth, identity, access control, permissions,
-  secrets/tokens/credentials handling, crypto, input validation, anything
-  building a shell command, query, path, or URL from input.
-- **Irreversible or external effect** — migrations and schema changes, data
-  deletion or rewrites, removed files, changed public interfaces or
-  behaviour callers depend on, infra/deploy config, hooks and CI gates,
-  network calls, writes outside the repo.
-- **Touches an NFR** — anything `nfr-review-agent` cares about in
-  `docs/nfrs.md` (availability, URL stability, performance, privacy, ...).
-- **Doesn't match its message** — the diff does something the commit
-  message doesn't mention, or doesn't do what it claims.
-- **Non-obvious logic** — new branching, error handling, concurrency,
-  retries, defaults, or an edit to an invariant where a reasonable reviewer
-  would want to check the reasoning.
-- **Looks accidental** — debug output, commented-out code, stray files,
-  TODOs, large unexplained deletions, generated content committed by hand.
+A commit **needs input** when any hunk in it does:
 
-Everything else is **routine**: mechanical renames, formatting, doc prose
-that matches the change, tests that mirror the code they test, scaffolding
-or boilerplate copied from a pattern already in the repo, lockfiles,
-generated/vendored/binary files. Routine content is summarised, not shown.
+- **A decision only the user can make** — a Step 4 finding they
+  acknowledged rather than fixed; security-sensitive scope (auth, identity,
+  access control, permissions, secrets or tokens, data exposure); an
+  irreversible or external effect (migrations, data deletion, removed
+  public interfaces or behaviour callers depend on, infra/deploy config,
+  hooks and CI gates); new user-facing copy written in the user's voice.
+- **Something that may be a mistake** — the diff does something its
+  message doesn't mention or doesn't do what it claims; it looks accidental
+  (debug output, commented-out code, stray files, large unexplained
+  deletions).
+- **Uncertainty** — you aren't confident the change is right: logic or a
+  trade-off (including against `docs/nfrs.md`) you couldn't verify from the
+  repo, or a choice between reasonable answers the user hasn't made.
 
-When unsure, highlight — an extra hunk costs the user seconds, a hidden one
-defeats the gate. A commit can have nothing highlighted; it is still shown
-and still approved.
+Everything else is **routine**, including NFR-relevant or non-obvious
+changes you verified and the agents passed. When unsure whether a commit
+needs input, it does — that uncertainty is the input.
 
-### For each commit *i* of *N*
+### 1. Post the overview
 
-1. **Fetch.** `git show --no-patch --format='%h %s%n%an, %ad%n%n%b' --date=short <sha>`
-   for the header and `git show --stat --format= <sha>` for the stat, then
-   the patch: per file (`git show --format= <sha> -- <path>`) when the stat
-   shows more than ~400 changed lines, otherwise `git show --format= <sha>`.
+One message: the commit count ("6 commits, oldest first; 2 need your
+input"), then one line per commit in order — position, short SHA, subject,
+and either `routine: <what it does, in a clause>` or
+`needs input: <the question>`. Every commit in the range appears here.
 
-   **Merge commits** (`git show --no-patch --format=%P <sha>` lists two or
-   more parents) need different commands: `git show` prints a combined diff
-   that is *empty* for a clean merge, so the user would get a file list, a
-   blank diff, and an approval prompt for a commit they never saw. Instead
-   fetch `git log --oneline <sha>^1..<sha>` (the commits it brings in) and
-   `git diff --stat <sha>^1 <sha>` / `git diff <sha>^1 <sha>` (everything it
-   changes relative to the branch it landed on), triage that diff, and say
-   in the heading that it's a merge.
+### 2. Stop on each commit that needs input
 
-2. **Post one message per commit** (a very large one may span several
-   consecutive messages):
-   - A heading with position, short SHA and subject
-     (`### Commit 3/7 — a1b2c3d Add retry to fetch`), author/date, the
-     body when there is one, and the full stat — the stat always lists
-     every file, highlighted or not.
-   - **Needs your eyes** — each highlighted hunk verbatim in a `diff`
-     fence (with its `diff --git` / `@@` lines so it's locatable), preceded
-     by one line naming which triage criterion put it there and what to
-     check ("Security-sensitive: builds the `git` command from the branch
-     name — check quoting"). Point at the question, don't answer it: the
-     user is the reviewer here.
-   - **Routine** — one line per file or group of hunks not shown: what it
-     is and why it's routine ("tests/fetch_test.go +40: cases for the new
-     retry, mirror the code above"). Together with the highlighted hunks
-     this must account for every file in the stat.
-   - A commit with nothing highlighted gets its heading, stat and routine
-     lines, and says "Nothing here needs close inspection."
+For each, in order, post one message:
+- A heading with position, short SHA and subject
+  (`### Commit 3/7 — a1b2c3d Add retry to fetch`), author/date, the body
+  when there is one, and the full stat.
+- The question: one or two lines saying what you need from the user and
+  why. Point at the question; don't answer it.
+- The hunks it concerns, verbatim in a `diff` fence with their
+  `diff --git` / `@@` lines. Don't paraphrase, reorder, or trim a hunk,
+  and use a fence longer than any backtick run in the patch (usually four
+  backticks).
 
-   Rules for what is shown:
-   - **Verbatim.** Don't paraphrase, reorder, or trim a highlighted hunk —
-     the user is relying on it as the review artifact. Show the whole hunk,
-     not a slice of it.
-   - **Fence longer than any backtick run in the patch** (usually four
-     backticks). Diffs of markdown, skills, and docs routinely contain
-     triple-backtick fences that would close a shorter one early.
-   - **Explain triage, not the code.** The one-line reason on each
-     highlight and each routine line is the only commentary; deeper
-     explanation is opt-in, via "Ask a question".
+Then ask with AskUserQuestion — one question, header `Commit 3/7`, options:
+- "Looks good — continue"
+- "Show the full diff"
+- "Ask a question"
+- "Flag this commit"
 
-3. **Ask** with AskUserQuestion — one question, header `Commit 3/7`, options:
-   - "Looks good — next commit" (on the last commit: "Looks good — finish")
-   - "Show the full diff"
-   - "Ask a question"
-   - "Flag this commit"
+### 3. Approve the routine commits together
 
-   Free text via "Other" is welcome too: treat it as a question about this
-   commit, a request to show particular routine files, or as "stop" if
-   that's what it says.
+One AskUserQuestion, header `Routine`: "Approve the N routine commits
+listed in the overview?", options:
+- "Approve all — finish"
+- "Show full diffs" (all of them, or the ones the user names via Other)
+- "Ask about one"
+- "Flag one"
 
-4. **Handle the answer:**
-   - **Looks good** → next commit.
-   - **Show the full diff** → post the complete patch verbatim (same
-     fencing rules; lockfiles, generated/vendored and binary files still
-     elided by name unless asked), then repeat step 3 for the same commit.
-     If the user asks for the full diff twice in a row, offer to show full
-     diffs for the remaining commits too — their triage threshold may be
-     lower than yours.
-   - **Ask a question** → if the question hasn't been typed yet, end your
-     turn with a plain "What would you like to know about this commit?" and
-     wait. Answer it (below), then repeat step 3 for the same commit — there
-     may be follow-ups.
-   - **Flag** → remember `<short-sha> <subject>` plus any concern the user
-     voiced, and keep going: they can flag several commits and fix them
-     together in one pass.
-   - **Stop** → end the walkthrough and go to Step 6; nothing gets recorded.
+If every commit needs input, skip this step. If none do, the overview and
+this question are the whole walkthrough.
+
+### Handling answers
+
+- **Looks good / Approve all** → continue; after the last, go to Step 6.
+- **Show the full diff(s)** → post the complete patch verbatim (same fence
+  rules; lockfiles, generated/vendored and binary files elided by name
+  unless asked), then ask the same question again. If the user asks for
+  full diffs twice, offer to show every commit in full — their threshold
+  for "needs input" may be lower than yours.
+- **Ask a question** → if it hasn't been typed yet, end your turn with a
+  plain "What would you like to know?" and wait. Answer it (below), then
+  ask the same question again — there may be follow-ups.
+- **Flag** → remember `<short-sha> <subject>` plus any concern the user
+  voiced, and keep going: they can flag several commits and fix them
+  together in one pass.
+- **Stop** (via Other) → end the walkthrough and go to Step 6; nothing
+  gets recorded.
 
 **Answering in context.** A diff rarely explains itself, so ground answers
 in the repo:
@@ -381,8 +361,9 @@ in the repo:
 Report: whether the push was classified `light` (and so skipped) or
 `deployed`, which agents ran (and whether the repo has `docs/nfrs.md`) (and which optional ones were skipped, and why),
 what each found, what the user chose to fix vs. acknowledge, how many
-commits were approved (and how many highlighted hunks they reviewed, and
-whether they asked for any full diffs) and which were flagged (or that the walkthrough was
+commits were approved (how many needed input and were reviewed one at a
+time, how many were approved together as routine, and whether they asked
+for any full diffs) and which were flagged (or that the walkthrough was
 stopped early), and whether a passing marker was written. If the push is
 still blocked, say so plainly and name the specific findings and flagged
 commits blocking it.
