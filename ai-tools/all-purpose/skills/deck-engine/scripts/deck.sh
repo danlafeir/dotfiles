@@ -149,9 +149,10 @@ cmd_render() {
     [ -n "$chrome" ] && [ -x "$chrome" ] && break; chrome=""
   done
   [ -n "$chrome" ] || die "no Chrome/Chromium found (set CHROME=/path/to/binary)"
+  # ${to[@]+…} because bash 3.2 (macOS /bin/bash) treats an empty array as unbound under set -u
   local to=(); command -v timeout >/dev/null && to=(timeout 60)
-  "${to[@]}" "$chrome" --headless --disable-gpu --no-pdf-header-footer \
-    --print-to-pdf="$rd/render.pdf" "file://$rd/deck.html" 2>/dev/null \
+  ${to[@]+"${to[@]}"} "$chrome" --headless --disable-gpu --no-pdf-header-footer \
+    --print-to-pdf="$rd/render.pdf" "$rd/deck.html" 2>/dev/null \
     || die "render failed"
   echo "$rd/render.pdf"
 }

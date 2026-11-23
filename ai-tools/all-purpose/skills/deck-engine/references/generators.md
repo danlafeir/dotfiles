@@ -47,6 +47,10 @@ Only when the Artifact tool is available. If it isn't, say so and offer
   its own version history; the label is the cross-reference.
 - Write the URL (and the label) to `revisions/rNNN/url.txt`. Store the artifact
   URL in state: `deck.sh set <slug> artifact_url <url>`.
+- Also copy the deck's own content into `revisions/rNNN/slides/` — the data
+  files you published, or a read-back of the type's store. The artifact only
+  holds its latest version in a form you can easily build on, so this copy is
+  what makes the revision restorable and its slides harvestable later.
 
 **View:** `Artifact action:"read"` for content. For visual feedback, invite
 the user to comment on slides in the artifact — use `ArtifactComments` to
