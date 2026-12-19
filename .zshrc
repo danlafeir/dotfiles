@@ -32,7 +32,4 @@ export GPG_TTY=$(tty)
 # https://zsh.sourceforge.io/doc/release/prompt-expansion.html
 export PS1=$BASIC_TERMINAL
 
-# Rancher config
-export PATH="$HOME/.rd/bin:$PATH"
-
 [ -r "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
