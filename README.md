@@ -127,6 +127,11 @@ SEO, security/privacy, performance, ...), and writes your choices to a
 committed `docs/nfrs.md`; later reviews also run `nfr-review-agent` against
 it. Documentation-only pushes still skip the review, so they never trigger
 the setup. Opt a repo out with `git config push-review.nfrs false`.
+`architecture-review-agent` raises open design questions (a choice between
+reasonable designs, a boundary, a data model or interface, an accepted
+trade-off) for you to decide; the answers go in a committed
+`docs/decisions.md`, which later reviews read so they only ask about new
+forks. Commits are then approved together from one overview.
 - `manager/`: reserved, empty. Linked only when the `manager` profile is active.
 
 To add an agent or skill, drop it in the matching tier (`agents/<name>.md` or

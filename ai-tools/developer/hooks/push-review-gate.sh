@@ -26,7 +26,7 @@
 # `mark-passed` is only ever meant to be run by the `pre-push-review` skill,
 # after it has shown the user its aggregated findings, the user has fixed or
 # explicitly acknowledged them, and the user has approved every commit in
-# the range in the skill's walkthrough (one at a time, or together as routine). The marker records those commit SHAs and `check` requires
+# the range in the skill's approval step. The marker records those commit SHAs and `check` requires
 # them to still match the range: the diff hash alone covers only the
 # cumulative diff, so an amended message or reordered commits with the same
 # net content would otherwise keep a pass for commits the user never saw.
@@ -167,13 +167,13 @@ case "$MODE" in
       exit 1
     fi
     if ! jq -e 'has("walked_commits")' "$MARKER" >/dev/null; then
-      echo "last /pre-push-review run predates the commit walkthrough - re-run it"
+      echo "last /pre-push-review run predates the commit approval step - re-run it"
       exit 1
     fi
     STORED_COMMITS=$(jq -r '.walked_commits[]' "$MARKER")
     CURRENT_COMMITS=$(range_commits "$RANGE")
     if [ "$STORED_COMMITS" != "$CURRENT_COMMITS" ]; then
-      echo "commits in range $RANGE changed since the last commit walkthrough - re-run /pre-push-review"
+      echo "commits in range $RANGE changed since the last commit approval - re-run /pre-push-review"
       exit 1
     fi
     if [ "$PASSED" != "true" ]; then
