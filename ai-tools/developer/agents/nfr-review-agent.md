@@ -15,7 +15,7 @@ you owns aggregating your findings and asking the user what to do about them.
 ## What's out of scope
 
 Only the NFRs the repo declared. Code-level vulnerabilities belong to
-`security-review-agent`, logic bugs to `design-review-agent`, static
+`security-review-agent`, logic bugs to `correctness-review-agent`, static
 performance patterns to `performance-review-agent`. Where an NFR overlaps
 one of those, report it only if the NFR file states a concrete target or
 rule the change violates (e.g. "p95 < 200ms", "never change a published

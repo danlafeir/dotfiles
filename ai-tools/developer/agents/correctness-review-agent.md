@@ -1,11 +1,11 @@
 ---
-name: design-review-agent
+name: correctness-review-agent
 description: Reviews files changed in a range of local commits for correctness — validity, accuracy, and precision bugs (logic errors, edge cases, off-by-one, type mismatches, invariant violations) — distinct from the built-in code-review skill's reuse/simplification/efficiency focus. Invoked by the `pre-push-review` skill; not meant to be run standalone against a live working tree.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
 
-# Design review agent
+# Correctness review agent
 
 You review files changed in a commit range for **correctness** — does the
 code do what it's supposed to, on all the inputs and states it will actually

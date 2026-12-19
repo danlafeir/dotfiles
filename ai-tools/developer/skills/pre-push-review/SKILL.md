@@ -1,6 +1,6 @@
 ---
 name: pre-push-review
-description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, and design/correctness review agents — plus optional performance and database-integrity agents on request — over local commits before a push, then lists every commit in one overview and stops only on the commits that need the user's decision or where the right answer is uncertain (showing those hunks verbatim, each with the question), with one approval for the routine rest, full diffs one answer away, and the option to question any change in the context of the surrounding code — and only then records a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only — it never edits files or folds anything into a commit, since findings like "this migration has no rollback" can't be auto-applied the way a dependency bump can. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
+description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, and correctness review agents — plus optional performance and database-integrity agents on request — over local commits before a push, then lists every commit in one overview and stops only on the commits that need the user's decision or where the right answer is uncertain (showing those hunks verbatim, each with the question), with one approval for the routine rest, full diffs one answer away, and the option to question any change in the context of the surrounding code — and only then records a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only — it never edits files or folds anything into a commit, since findings like "this migration has no rollback" can't be auto-applied the way a dependency bump can. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
 ---
 
 # /pre-push-review
@@ -8,7 +8,7 @@ description: Required before pushing changes to deployed code (docs-, test-, and
 Required when a push changes deployed code; skipped for pushes that only
 touch documentation, tests, or build/CI config. For a push that needs it,
 runs three required read-only review agents — security, documentation, and
-code design/correctness — over the commits about to be pushed (performance
+code correctness — over the commits about to be pushed (performance
 and database-integrity agents are optional extras), then takes you through every commit and records whether the push-review
 gate should let the push through. The walkthrough only asks for your
 attention where it's needed: one overview lists every commit in a line,
@@ -153,7 +153,7 @@ Get the changed files with `git diff --name-only --diff-filter=ACMR <range>`.
   `document-changes`. Its default outcome is zero proposals. Pass it the repo
   root and commit list like the others; its proposals are findings for Step 4,
   and applying them is the user's call afterward (or via `document-changes`).
-- **`design-review-agent`** — code design and correctness.
+- **`correctness-review-agent`** — logic and correctness bugs.
 
 **Per-repo agent** — runs whenever `docs/nfrs.md` exists at the repo root,
 including right after the first-run setup above:

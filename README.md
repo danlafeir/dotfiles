@@ -115,7 +115,7 @@ bootstrap:
   the last period's. Decks, learned rules and design systems live under
   a root you pick on first use, outside this repo; `engine.html` in the
   skill folder explains the flow.
-- `developer/`: the review agents (security, design, documentation,
+- `developer/`: the review agents (security, correctness, documentation,
   performance, db-integrity, NFR, dependency audit), the `pre-push-review`,
   `pre-push-audit` and `document-changes` skills, the
   push-review gate (a Claude Code hook plus a per-repo git `pre-push` hook),
