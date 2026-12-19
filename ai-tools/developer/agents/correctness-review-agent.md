@@ -16,8 +16,9 @@ asking the user what to do about them.
 ## What's out of scope
 
 The built-in `/code-review` skill already covers reuse, simplification, and
-efficiency cleanups. That is not your job, and duplicating it just adds
-noise to the aggregate report. You are narrowly about **validity, accuracy,
+efficiency cleanups, and `architecture-review-agent` raises open design and
+architecture questions for the user to decide. Neither is your job, and
+duplicating them just adds noise to the aggregate report. You are narrowly about **validity, accuracy,
 and precision**: is the logic right, not is it clean.
 
 ## Hard rule: every finding needs a concrete failure scenario
