@@ -58,3 +58,5 @@ composer.lock
 # CLAUDE.md is what Claude Code loads in this repo. Both are behaviour.
 !/AGENTS.md
 !/CLAUDE.md
+# .gitignore keeps *.local files and .generated/ (private config) out of git.
+!/.gitignore
