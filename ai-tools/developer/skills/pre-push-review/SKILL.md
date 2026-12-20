@@ -1,6 +1,6 @@
 ---
 name: pre-push-review
-description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, correctness and architecture review agents — plus optional performance and database-integrity agents on request — over local commits before a push. The architecture agent settles the design forks that the user's input and the repo's accepted decision records already answer. It puts the rest in front of the user one at a time, with the hunks and the options, flags code that breaks a recorded decision, and writes every decision as a dated record under decisions/{domain,arch,code}/ that is enforced from then on. It then lists every commit in one overview for a single approval (full diffs one answer away, any change can be questioned in context), and only then records a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only for code — it never edits source or folds anything into a commit; its only writes are docs/nfrs.md on first run and the decision records under decisions/, each committed on its own. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
+description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, correctness and architecture review agents — plus optional performance and database-integrity agents on request — over local commits before a push. The architecture agent settles the design forks that the user's input and the repo's accepted decision records already answer. It puts the rest in front of the user one at a time, with the hunks and the options, and flags code that breaks a recorded decision. Every decision is written as a dated record under decisions/{domain,arch,code}/ and enforced from then on. Every commit is listed in one overview, and the user is asked to approve only when a commit raises doubt (it looks like a mistake, is security-sensitive or irreversible, or a decision isn't reflected in the code). Only then does it record a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only for code — it never edits source or folds anything into a commit; its only writes are docs/nfrs.md on first run and the decision records under decisions/, each committed on its own. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
 ---
 
 # /pre-push-review
@@ -22,14 +22,15 @@ you. Every decision becomes a dated record under
 decisions should already have been made with `/design` before the code
 was written; this step catches the ones that weren't.
 
-Then every commit is listed in one overview and approved
-together; nothing is hidden, and any full diff is one answer away. The
-agents' default outcome is "nothing found", and the gate only passes once
-you've approved every commit in the range.
+Every commit is then listed in one overview, but you're asked to approve
+only when something raises doubt: a commit that looks like a mistake, a
+security-sensitive or irreversible change, or a decision the code doesn't
+reflect. Otherwise the agents' review and your design answers stand, and
+the pass is recorded without asking.
 
 This skill never changes code. Its writes are the first-run NFR file
 (Step 2), a one-time migration of an old `docs/decisions.md` (Step 2) and
-design decision records (Step 5), each committed on its own so the approval
+design decision records (Step 5), each committed on its own so the pass
 covers it. If a finding, a decision or a flagged commit needs
 a code change, you make that change and re-run this skill afterward — the
 gate's record is keyed to the exact diff and commit list, so a changed diff
@@ -286,13 +287,14 @@ Commit the records alone per the global commit conventions (subject like
 re-run `push-review-gate.sh range`: the new commit is part of the push, so
 Step 6 must list it. Do not push.
 
-## Step 6 — approve every commit
+## Step 6 — list every commit, approve only on doubt
 
-This is the human review the gate exists to guarantee: the user approves
-every commit in the range and can question any of them first. The agents
-catch patterns and Step 5 settled the design forks; this catches "I didn't
-mean to commit that" and "I don't understand why this changed." Commits are
-approved together in one answer instead of one at a time.
+The user doesn't want to read code that was built to settled decisions.
+The agents caught patterns and Step 5 settled the design forks; this step
+reads every commit for the things they miss ("I didn't mean to commit
+that", a diff that doesn't do what its message says) and asks the user
+only when a commit raises doubt. Every commit is still listed, so nothing
+is hidden.
 
 **Which commits.** Always the gate's range, never `$ARGUMENTS`:
 
@@ -301,9 +303,9 @@ git rev-list --reverse "$(~/.claude/hooks/push-review-gate.sh range <repo-root>)
 ```
 
 `mark-passed` records exactly this list and the gate re-derives it at push
-time, so listing a narrower set would let the marker claim commits the user
-never saw. (If `$ARGUMENTS` named a different range, the agents reviewed that
-range but the approval still covers this one.)
+time, so listing a narrower set would let the marker claim commits that
+were never listed. (If `$ARGUMENTS` named a different range, the agents reviewed that
+range but the pass still covers this one.)
 
 **Show it in your own message.** Bash output isn't reliably visible to the
 user, so a `git show` in a tool call would put the diff in front of you and
@@ -319,9 +321,10 @@ file, `-- <path>`, when the stat shows more than ~400 changed lines). For a
 parents) read `git diff <sha>^1 <sha>` instead and say it's a merge.
 
 Then post one message: the commit count, and one line per commit in order —
-position, short SHA, subject, and what it does in a clause. Mark the lines
-that deserve a look before approving, with a short reason, instead of
-stopping on them:
+position, short SHA, subject, and what it does in a clause (mention there,
+unmarked, a finding the user accepted in Step 4 or a decision from Step 5:
+the user already answered those). Mark only the lines that raise doubt,
+with a short reason:
 
 - **`⚠ check:`** something that may be a mistake — the diff does something
   its message doesn't mention or doesn't do what it claims, or looks
@@ -330,17 +333,22 @@ stopping on them:
 - **`note:`** security-sensitive scope (auth, access control, secrets, data
   exposure), an irreversible or external effect (migrations, data deletion,
   a changed public interface callers outside the repo depend on, deploy
-  config, hooks and gates), a finding the user accepted in Step 4, or a
-  decision from Step 5. Say which.
+  config, hooks and gates). Say which.
+- **`doubt:`** the code doesn't clearly follow a decision the user made
+  (in Step 5, or an accepted `decided_by: user` record its paths fall
+  under) — it might, but you can't tell from the diff. Say which record.
 
 Below the list, state plainly in a short paragraph any access-model or
-security decision the range makes (who can reach what, for how long), so
-approving the batch confirms it explicitly.
+security decision the range makes (who can reach what, for how long). If
+the range makes one, mark the commit `note:`, so the user confirms it.
 
-### 2. Ask once
+### 2. Ask only when there's doubt
 
-One AskUserQuestion, header `Approve`: "Approve all N commits listed above?",
-options:
+If no line is marked, end the overview with "No commit needs your review;
+recording the pass." and go to Step 7. Don't ask.
+
+If any line is marked, one AskUserQuestion, header `Approve`: "Approve
+all N commits? K are marked above." Options:
 - "Approve all — record pass"
 - "Show full diffs" (all of them, or the ones the user names via Other)
 - "Ask about one"
@@ -380,8 +388,9 @@ options:
   — the selected findings, the pending decisions and/or the flagged commits
   with any concern they gave — and that it stays blocked until they make the
   changes and re-run `/pre-push-review`, which reviews the new diff fresh.
-- **Otherwise** — every commit approved, every finding absent or
-  acknowledged, every decision matching the code — run:
+- **Otherwise** — every finding absent or acknowledged, every decision
+  matching the code, and either no commit marked or the user approved
+  them in Step 6 — run:
 
   ```
   ~/.claude/hooks/push-review-gate.sh mark-passed <repo-root>
@@ -391,7 +400,7 @@ options:
   Step 4 (as shown to the user) to a scratch file and add
   `--findings-file <scratch-file>`, so the marker keeps an audit trail of
   what was waived and why. The marker records the diff hash and the commit
-  SHAs approved in Step 6.
+  SHAs listed in Step 6.
 
 ## Step 8 — wrap up
 
@@ -400,8 +409,8 @@ Report: whether the push was classified `light` (and so skipped) or
 which optional ones were skipped, and why), what each found, what the user
 chose to fix vs. acknowledge, which design questions were asked and how each
 was decided, which the agent resolved, and the record paths committed (and
-whether an old `docs/decisions.md` was migrated), how many
-commits were approved and whether any full diffs were asked for, which were
-flagged (or that the review was stopped early), and whether a passing marker
+whether an old `docs/decisions.md` was migrated), how many commits were
+listed, how many were marked and whether the user was asked to approve
+them, whether any full diffs were asked for, which were flagged (or that the review was stopped early), and whether a passing marker
 was written. If the push is still blocked, say so plainly and name the
 specific findings, pending decisions and flagged commits blocking it.

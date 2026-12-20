@@ -136,8 +136,8 @@ you the rest. Each decision becomes a dated, immutable record in the repo's
 `decisions/domain/model.md` glossary. A later record supersedes or deprecates
 an earlier one (format in `ai-tools/developer/skills/design/records.md`).
 `/pre-push-review` runs the same agent over the commits, enforces the
-accepted records, and then has you approve the commits together from one
-overview. A repo with an old `docs/decisions.md` is offered a one-time
+accepted records, and asks you to approve commits only when one raises
+doubt. A repo with an old `docs/decisions.md` is offered a one-time
 migration.
 - `manager/`: reserved, empty. Linked only when the `manager` profile is active.
 

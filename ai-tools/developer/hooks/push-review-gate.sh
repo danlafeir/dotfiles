@@ -25,11 +25,12 @@
 #
 # `mark-passed` is only ever meant to be run by the `pre-push-review` skill,
 # after it has shown the user its aggregated findings, the user has fixed or
-# explicitly acknowledged them, and the user has approved every commit in
-# the range in the skill's approval step. The marker records those commit SHAs and `check` requires
-# them to still match the range: the diff hash alone covers only the
-# cumulative diff, so an amended message or reordered commits with the same
-# net content would otherwise keep a pass for commits the user never saw.
+# explicitly acknowledged them, and every commit in the range has been
+# listed to the user (who is asked to approve only the commits that raise
+# doubt). The marker records those commit SHAs and `check` requires them to
+# still match the range: the diff hash alone covers only the cumulative
+# diff, so an amended message or reordered commits with the same net
+# content would otherwise keep a pass for commits that were never listed.
 
 set -euo pipefail
 # Deliberately not -E (errtrace): with it set, this trap fires inside the
