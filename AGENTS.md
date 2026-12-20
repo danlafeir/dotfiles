@@ -39,6 +39,17 @@ Project-specific AGENTS.md (or CLAUDE.md) files layer additional rules on top of
 - Treat a gate block as confirmation the rule applies, not an obstacle to route around: fix the finding (or acknowledge it in `/pre-push-review`) and re-run, rather than pushing around it
 - Not for dependency CVEs/lint findings (that's `pre-push-audit`) or reuse/simplification cleanups (that's the built-in `/code-review`)
 
+## Design decisions
+
+The code should model the problem domain, and the user decides the design forks that depend on what they know. Decisions are made before the code is written, recorded, and enforced afterward, so the user doesn't need to review code for design.
+
+- Before designing anything in a repo, read its accepted records under `decisions/` and `decisions/domain/model.md`. They bind: follow them, and never re-ask what they answer.
+- Before building net-new logic, a data model, a public interface or an integration with an upstream system, run `/design`. The `architecture-review-agent` (design mode) finds the domain, architecture and code-structure forks in the request. It settles the ones the user's input, the records and repo conventions answer, and the user is asked the rest. Domain modeling comes first.
+- If the request is unclear enough that two readings would build different things, ask before designing. Work each open fork with the user until the answer is concrete enough to check a diff against. Don't pick quietly, and don't settle for a vague answer.
+- A fork that turns up mid-implementation is not resolved in the code: stop and run `/design` on it.
+- Records live at the repo root in `decisions/domain/` (concepts, names, invariants, lifecycles, plus the living `model.md` glossary), `decisions/arch/` (boundaries, interfaces and API shape, stored data, system structure) and `decisions/code/` (structural patterns, such as an adapter around every upstream HTTP call). They are dated `YYYY-MM-DD-<slug>.md` and immutable. A changed decision is a new record that supersedes the old one, and a withdrawn decision is deprecated. The format is in `~/.claude/skills/design/records.md`.
+- Name types, functions and tables with the glossary's terms. A concept the domain names gets one home in the code, not a loose primitive.
+
 ## When to proceed vs pause for review
 
 Ask questions proactively, not only when blocked — spot-check understanding before starting ambiguous work and at logical milestones, even when you could technically proceed without asking.
@@ -51,7 +62,7 @@ Proceed autonomously:
 - Renaming, reorganizing, formatting
 
 Pause and confirm before proceeding:
-- Net-new user-defined logic: new features, new algorithms, new data models
+- Net-new user-defined logic: new features, new algorithms, new data models (settle the design with `/design`)
 - Destructive or irreversible operations: deletions, migrations, force pushes, drops
 - Security-sensitive changes: auth, identity, access control, permissions, secrets, tokens
 - Infrastructure changes that affect live systems
