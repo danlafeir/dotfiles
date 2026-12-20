@@ -153,4 +153,9 @@ echo '*' > "$G/w/.reviewignore"; gitw add .reviewignore; gitw commit -qm "skip e
 check "loosening .reviewignore doesn't exempt the commits before it" \
   bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C7 new'"
 
-[ "$FAILED" -eq 0 ] && echo "All tests passed" || { echo "Some tests failed"; exit 1; }
+if [ "$FAILED" -eq 0 ]; then
+  echo "All tests passed"
+else
+  echo "Some tests failed"
+  exit 1
+fi

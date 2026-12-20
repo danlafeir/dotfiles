@@ -26,6 +26,8 @@ UPGRADE=false
 SKIP_PACKAGES=false
 COMMAND=bootstrap
 
+# UPGRADE is read by lib/mac.sh or lib/linux.sh, sourced by OS at runtime.
+# shellcheck disable=SC2034
 while [ $# -gt 0 ]; do
   case "$1" in
     --profile) PROFILE_ARG="${2:?--profile needs a comma-separated list}"; shift 2 ;;
@@ -41,8 +43,11 @@ export DRY_RUN
 
 doctor() {
   local status=0 dest src
-  [ -f "$PROFILES_FILE" ] && log "Active profiles: $(paste -sd, "$PROFILES_FILE")" \
-    || log "Active profiles: none saved (base only)"
+  if [ -f "$PROFILES_FILE" ]; then
+    log "Active profiles: $(paste -sd, "$PROFILES_FILE")"
+  else
+    log "Active profiles: none saved (base only)"
+  fi
   if [ ! -f "$LINK_MANIFEST" ]; then
     warn "No link manifest at $LINK_MANIFEST; run bootstrap.sh first"
     return 1
@@ -73,7 +78,7 @@ resolve_profiles() {
   for p in base ${list//,/ }; do
     case "$seen" in *" $p "*) continue ;; esac
     if [ ! -d "$DOTFILES_DIR/profiles/$p" ]; then
-      warn "Unknown profile: $p (available: $(ls "$DOTFILES_DIR/profiles" | paste -sd, -))"
+      warn "Unknown profile: $p (available: $(for d in "$DOTFILES_DIR"/profiles/*/; do basename "$d"; done | paste -sd, -))"
       exit 2
     fi
     seen="$seen$p "
