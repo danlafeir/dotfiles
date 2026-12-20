@@ -46,7 +46,9 @@ if [ ! -x "$GATE_SCRIPT" ]; then
   exit 1
 fi
 
-if ! REASON=$("$GATE_SCRIPT" check "$REPO_ROOT" 2>&1); then
+# Pass git's own list of refs being pushed: the checked-out branch's range
+# isn't what `git push origin feat` or `--all` publishes.
+if ! REASON=$(printf '%s\n' "$STDIN_DATA" | "$GATE_SCRIPT" check-push "$REPO_ROOT" "$REMOTE_NAME" 2>&1); then
   echo "BLOCKED by pre-push (push-review gate): $REASON" >&2
   echo "Policy: pushing requires every deployed commit to be reviewed clean by /pre-push-review. Run Claude Code in this repo, invoke /pre-push-review, address or acknowledge its findings, then push again. (git push --no-verify bypasses this, if you really mean to.)" >&2
   exit 1

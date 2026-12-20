@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared check for the push-review gate. Both enforcement layers —
-# push-review-pretooluse.sh (a Claude Code PreToolUse hook) and
-# ../git-hooks/pre-push (a real git hook) — call only `check` here, and the
+# push-review-pretooluse.sh (a Claude Code PreToolUse hook, `check`) and
+# ../git-hooks/pre-push (a real git hook, `check-push`) — only ask, and the
 # pre-push-review skill asks `range`, `classify` and `pending`, so none of
 # them can disagree about what counts as reviewed. Caller-agnostic contract:
 # exit 0 = pass, exit 1 = block (for any reason, including internal errors —
@@ -9,6 +9,7 @@
 #
 # Usage:
 #   push-review-gate.sh check <repo-root>
+#   push-review-gate.sh check-push <repo-root> <remote>   (git pre-push lines on stdin)
 #   push-review-gate.sh range <repo-root>
 #   push-review-gate.sh classify <repo-root>
 #   push-review-gate.sh pending <repo-root>
@@ -33,7 +34,9 @@
 # `range` prints the push range. `pending` prints one line per deployed
 # commit in it that is not clean: `<sha> new` or `<sha> blocked`.
 # `classify` prints `deployed` if anything is pending, else `light`.
-# `check` passes when nothing is pending. `record` is only ever meant to be
+# `check` passes when nothing in the push range is pending. `check-push`
+# is what the git pre-push hook calls: it checks every commit each pushed
+# ref sends, whichever branch is checked out. `record` is only ever meant to be
 # run by the pre-push-review skill, for the commits that run reviewed.
 
 set -euo pipefail
@@ -51,6 +54,7 @@ LEDGER_VERSION=2
 
 usage() {
   echo "Usage: $(basename "$0") check|range|classify|pending|ledger|skip-list <repo-root>" >&2
+  echo "       $(basename "$0") check-push <repo-root> <remote>   (pre-push lines on stdin)" >&2
   echo "       $(basename "$0") record <repo-root> clean <sha>... [--findings-file <path>]" >&2
   echo "       $(basename "$0") record <repo-root> blocked <sha> --items-file <path>" >&2
   exit 1
@@ -218,8 +222,11 @@ cleanup() { rm -rf "$SKIP_BASE" "$SKIP_HEAD"; }
 trap cleanup EXIT
 skip_git "$SKIP_BASE" init -q --template=
 skip_git "$SKIP_HEAD" init -q --template=
-skip_list_at "$(range_base)" > "$SKIP_BASE/.gitignore"
-skip_list_at HEAD > "$SKIP_HEAD/.gitignore"
+load_skip_lists() { # load_skip_lists <base rev or empty> <tip rev>
+  skip_list_at "$1" > "$SKIP_BASE/.gitignore"
+  skip_list_at "$2" > "$SKIP_HEAD/.gitignore"
+}
+load_skip_lists "$(range_base)" HEAD
 
 commit_paths() {
   # --root lists a root commit's paths; -m --first-parent diffs a merge
@@ -251,10 +258,10 @@ classify_commit() {
   fi
 }
 
-# One line per deployed, not-clean commit in the range: `<sha> new|blocked`.
-pending_commits() {
-  local ledger sha state commits
-  commits=$(range_commits "$(derive_range)") || return 1
+# One line per deployed, not-clean commit among the given SHAs (one per
+# line): `<sha> new|blocked`. Uses the skip lists loaded last.
+pending_among() {
+  local ledger sha state
   ledger=$(read_ledger)
   while IFS= read -r sha; do
     [ -z "$sha" ] && continue
@@ -262,7 +269,45 @@ pending_commits() {
     state=$(printf '%s' "$ledger" | jq -r --arg s "$sha" '.commits[$s].state // "new"')
     [ "$state" = clean ] && continue
     echo "$sha $state"
-  done <<< "$commits"
+  done <<< "$1"
+}
+
+pending_commits() {
+  local commits
+  commits=$(range_commits "$(derive_range)") || return 1
+  pending_among "$commits"
+}
+
+is_zero_sha() {
+  case "$1" in
+    *[!0]*) return 1 ;;
+  esac
+  return 0
+}
+
+# Reads git's pre-push lines (`<local ref> <local sha> <remote ref> <remote
+# sha>`) and prints the pending commits each pushed ref would send. This,
+# not the checked-out branch's range, is what a push actually publishes:
+# `git push origin feat`, `--all` or `<sha>:main` send other commits.
+pending_in_push() { # pending_in_push <remote>
+  local lsha rsha commits base out=""
+  # `|| [ -n "$lsha" ]` keeps a last line that has no trailing newline.
+  while read -r _ lsha _ rsha || [ -n "$lsha" ]; do
+    [ -z "$lsha" ] && continue
+    is_zero_sha "$lsha" && continue        # deleting a remote ref sends nothing
+    if is_zero_sha "$rsha"; then
+      base=""
+      commits=$(git -C "$REPO_ROOT" rev-list --reverse "$lsha" --not --remotes="$1") || return 1
+    else
+      base="$rsha"
+      # Fails when the remote tip isn't known locally (fetch first): blocks.
+      commits=$(git -C "$REPO_ROOT" rev-list --reverse "$rsha..$lsha") || return 1
+    fi
+    load_skip_lists "$base" "$lsha"
+    out="$out$(pending_among "$commits")
+"
+  done
+  printf '%s' "$out" | sed '/^$/d' | sort -u
 }
 
 case "$MODE" in
@@ -285,6 +330,19 @@ case "$MODE" in
 
   skip-list)
     skip_list_at HEAD
+    ;;
+
+  check-push)
+    [ $# -ge 1 ] || usage
+    PENDING=$(pending_in_push "$1")
+    if [ -z "$PENDING" ]; then
+      echo "every deployed commit this push sends to $1 is reviewed and clean"
+      exit 0
+    fi
+    NEW=$(grep -c ' new$' <<< "$PENDING" || true)
+    BLOCKED=$(grep -c ' blocked$' <<< "$PENDING" || true)
+    echo "this push sends $NEW unreviewed and $BLOCKED blocked commit(s) to $1 - check out each branch being pushed and run /pre-push-review"
+    exit 1
     ;;
 
   check)

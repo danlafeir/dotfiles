@@ -163,6 +163,31 @@ check "pending still lists the unreadable commit" \
   bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w 2>/dev/null | grep -q '$C8 new'"
 mv "$G/tree.bak" "$G/w/.git/objects/${TREE:0:2}/${TREE:2}"
 
+for s in $(gate pending | awk '{print $1}'); do gate record clean "$s" >/dev/null; done
+Z=0000000000000000000000000000000000000000
+pushline() { echo "refs/heads/$1 $2 refs/heads/$1 $3"; }
+gitw checkout -q -b feat
+C9=$(commit src/feat.sh)
+gitw checkout -q main
+check "on a clean main, check alone misses the other branch" gate check
+expect_fail "check-push blocks pushing a branch with an unreviewed commit" \
+  bash -c "echo '$(pushline feat "$C9" $Z)' | CLAUDE_STATE_DIR=$G/state $GATE check-push $G/w origin"
+check "check-push passes the clean branch being pushed" \
+  bash -c "echo '$(pushline main "$(gitw rev-parse HEAD)" "$(gitw rev-parse origin/main)")' | CLAUDE_STATE_DIR=$G/state $GATE check-push $G/w origin"
+expect_fail "check-push reads a last line with no trailing newline" \
+  bash -c "printf '%s' '$(pushline feat "$C9" $Z)' | CLAUDE_STATE_DIR=$G/state $GATE check-push $G/w origin"
+check "check-push passes deleting a remote ref" \
+  bash -c "echo 'refs/heads/feat $Z refs/heads/feat $C9' | CLAUDE_STATE_DIR=$G/state $GATE check-push $G/w origin"
+expect_fail "check-push blocks <sha>:main sending an unreviewed commit" \
+  bash -c "echo 'refs/heads/feat $C9 refs/heads/main $(gitw rev-parse origin/main)' | CLAUDE_STATE_DIR=$G/state $GATE check-push $G/w origin"
+
+mkdir -p "$G/hh/.claude/hooks"; ln -s "$GATE" "$G/hh/.claude/hooks/push-review-gate.sh"
+ln -s "$REPO/ai-tools/developer/git-hooks/pre-push" "$G/w/.git/hooks/pre-push"
+gitw config push-review.enabled true
+hpush() { HOME="$G/hh" CLAUDE_STATE_DIR="$G/state" gitw push -q origin "$@"; }
+expect_fail "the real pre-push hook blocks git push origin feat" hpush feat
+check "the real pre-push hook lets the reviewed main through" hpush main
+
 if [ "$FAILED" -eq 0 ]; then
   echo "All tests passed"
 else

@@ -219,7 +219,7 @@ reviewed twice. Which paths skip review is the repo's gitignore-style
 flowchart TD
   push(["git push"]) --> enabled{"push-review.enabled<br/>in this repo?"}
   enabled -- no --> allow(["push proceeds"])
-  enabled -- yes --> each["for each commit<br/>in the push range"]
+  enabled -- yes --> each["for each commit any pushed ref<br/>would send (git pre-push hook)"]
   each --> light{"every path on the skip list?<br/>(.reviewignore never is)"}
   light -- "yes: light" --> next(["next commit"])
   light -- "no: deployed" --> ledger{"in the review ledger?"}

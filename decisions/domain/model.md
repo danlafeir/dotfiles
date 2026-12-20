@@ -44,4 +44,6 @@ The gate script owns every one of these judgements (range, skip list,
 light/deployed, pending, pass). `/pre-push-review` asks the gate and
 records reviews; the two hooks only ask `check`. `classify` answers for
 the push (is anything pending?), not for one commit: `light` there means
-the push needs no review.
+the push needs no review. The push range is the checked-out branch's
+unpushed commits, which `/pre-push-review` reviews; at push time the git
+hook checks the commits each pushed ref actually sends (`check-push`).
