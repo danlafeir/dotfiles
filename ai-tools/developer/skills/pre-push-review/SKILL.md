@@ -1,6 +1,6 @@
 ---
 name: pre-push-review
-description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, correctness and architecture review agents — plus optional performance and database-integrity agents on request — over local commits before a push. The architecture agent settles the design forks that the user's input and the repo's accepted decision records already answer. It puts the rest in front of the user one at a time, with the hunks and the options, and flags code that breaks a recorded decision. Every decision is written as a dated record under decisions/{domain,arch,code}/ and enforced from then on. Every commit is listed in one overview, and the user is asked to approve only when a commit raises doubt (it looks like a mistake, is security-sensitive or irreversible, or a decision isn't reflected in the code). Only then does it record a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only for code — it never edits source or folds anything into a commit; its only writes are docs/nfrs.md on first run and the decision records under decisions/, each committed on its own. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
+description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, correctness and architecture review agents — plus optional performance and database-integrity agents on request — over local commits before a push. The architecture agent settles the design forks that the user's input and the repo's accepted decision records already answer. It puts the rest in front of the user one at a time, with the hunks and the options, and flags code that breaks a recorded decision. Every decision is written as a dated record under decisions/{domain,arch,code}/ and enforced from then on. Every commit is listed in one overview, and the user is asked to approve only when a commit raises doubt (it looks like a mistake, or the code doesn't clearly follow a decision the user made); security-sensitive and irreversible commits are labelled in the overview but don't prompt. Only then does it record a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only for code — it never edits source or folds anything into a commit; its only writes are docs/nfrs.md on first run and the decision records under decisions/, each committed on its own. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
 ---
 
 # /pre-push-review
@@ -23,9 +23,10 @@ decisions should already have been made with `/design` before the code
 was written; this step catches the ones that weren't.
 
 Every commit is then listed in one overview, but you're asked to approve
-only when something raises doubt: a commit that looks like a mistake, a
-security-sensitive or irreversible change, or a decision the code doesn't
-reflect. Otherwise the agents' review and your design answers stand, and
+only when something raises doubt: a commit that looks like a mistake, or
+code that doesn't clearly follow a decision you made. Security-sensitive
+and irreversible commits are labelled in the overview but don't stop for
+an answer. Otherwise the agents' review and your design answers stand, and
 the pass is recorded without asking.
 
 This skill never changes code. Its writes are the first-run NFR file
@@ -323,31 +324,31 @@ parents) read `git diff <sha>^1 <sha>` instead and say it's a merge.
 Then post one message: the commit count, and one line per commit in order —
 position, short SHA, subject, and what it does in a clause (mention there,
 unmarked, a finding the user accepted in Step 4 or a decision from Step 5:
-the user already answered those). Mark only the lines that raise doubt,
-with a short reason:
+the user already answered those). Mark the lines that raise doubt, with a
+short reason; only these two marks prompt the user:
 
 - **`⚠ check:`** something that may be a mistake — the diff does something
   its message doesn't mention or doesn't do what it claims, or looks
   accidental (debug output, commented-out code, stray files, large
   unexplained deletions). Name what looks off.
-- **`note:`** security-sensitive scope (auth, access control, secrets, data
-  exposure), an irreversible or external effect (migrations, data deletion,
-  a changed public interface callers outside the repo depend on, deploy
-  config, hooks and gates). Say which.
 - **`doubt:`** the code doesn't clearly follow a decision the user made
   (in Step 5, or an accepted `decided_by: user` record its paths fall
   under) — it might, but you can't tell from the diff. Say which record.
 
-Below the list, state plainly in a short paragraph any access-model or
-security decision the range makes (who can reach what, for how long). If
-the range makes one, mark the commit `note:`, so the user confirms it.
+Label, but don't mark, lines with security-sensitive scope (auth, access
+control, secrets, data exposure) or an irreversible or external effect
+(migrations, data deletion, a changed public interface callers outside the
+repo depend on, deploy config, hooks and gates): add `note:` and say which.
+The user has chosen not to be asked about these; the labels keep them
+visible. Below the list, state in a short paragraph any access-model or
+security decision the range makes (who can reach what, for how long).
 
 ### 2. Ask only when there's doubt
 
-If no line is marked, end the overview with "No commit needs your review;
+If no line is marked `⚠ check:` or `doubt:`, end the overview with "No commit needs your review;
 recording the pass." and go to Step 7. Don't ask.
 
-If any line is marked, one AskUserQuestion, header `Approve`: "Approve
+If any line is marked `⚠ check:` or `doubt:`, one AskUserQuestion, header `Approve`: "Approve
 all N commits? K are marked above." Options:
 - "Approve all — record pass"
 - "Show full diffs" (all of them, or the ones the user names via Other)
