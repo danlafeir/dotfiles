@@ -72,8 +72,10 @@ run's **targets**. Also count the commits in
 targets: they're light or already clean, and are context only.
 
 - If `$ARGUMENTS` names a commit SHA, a range (`abc123..def456`) or `HEAD`,
-  the user asked for that review explicitly: every deployed commit in it is
-  a target (as `new`), even ones already clean. Only commits in the push
+  the user asked for that review explicitly: every commit in it is a
+  target (as `new`), light ones and already-clean ones included. Don't
+  classify them: only the gate decides light or deployed, and a named range
+  is reviewed in full. Only commits in the push
   range can be recorded; say so if the named range reaches outside it.
 - If there are no targets, tell the user every deployed commit in the push
   is already reviewed and clean (or the push is light), so the gate will
@@ -200,8 +202,10 @@ and keeps the gate's default list), skip this block. Otherwise:
    after the pattern it overrides). The file is the whole list from then on.
 5. **Commit it alone** (subject like "Declare which paths skip pre-push
    review", body naming the repo-specific lines, `Tested: not run`). A
-   change to `.reviewignore` is always reviewed, so re-run `pending`: the
-   new commit is a target of this run. Tell the user that `!` lines (more
+   change to `.reviewignore` is always reviewed, so re-run `pending` and
+   take its whole output as this run's new target set: besides the new
+   commit, `!` lines can make earlier commits that were light under the
+   default list deployed. Tell the user that `!` lines (more
    review) apply at once, while added skip patterns (less review) apply
    only once the file has been pushed: a path skips review only when the
    lists at the push base and at HEAD both skip it.
@@ -213,7 +217,9 @@ read the new layout. If the user accepts, commit it; like the NFR file it
 is light. If they decline, carry on: the agent still reads the old file.
 
 Get the changed files with
-`git diff-tree --no-commit-id --name-only -r --root <sha>` for each target.
+`git diff-tree --no-commit-id --name-only -r --root -m --first-parent <sha>`
+for each target (the same command the gate uses, so a merge commit lists
+its changes against its first parent rather than nothing).
 
 **Required agents** — always run when anything is pending:
 
