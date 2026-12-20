@@ -1,6 +1,6 @@
 ---
 name: pre-push-review
-description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, correctness and architecture review agents — plus optional performance and database-integrity agents on request — over local commits before a push. It then puts the open design questions the architecture agent found in front of the user, one at a time with the hunks and the options, records the answers in the repo's docs/decisions.md so later reviews don't ask again, lists every commit in one overview for a single approval (full diffs one answer away, any change can be questioned in context), and only then records a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only for code — it never edits source or folds anything into a commit; its only writes are docs/nfrs.md on first run and docs/decisions.md, each committed on its own. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
+description: Required before pushing changes to deployed code (docs-, test-, and build-config-only pushes skip it). Runs the required security, documentation, correctness and architecture review agents — plus optional performance and database-integrity agents on request — over local commits before a push. The architecture agent settles the design forks that the user's input and the repo's accepted decision records already answer. It puts the rest in front of the user one at a time, with the hunks and the options, flags code that breaks a recorded decision, and writes every decision as a dated record under decisions/{domain,arch,code}/ that is enforced from then on. It then lists every commit in one overview for a single approval (full diffs one answer away, any change can be questioned in context), and only then records a pass/fail decision that the push-review gate (a Claude Code PreToolUse hook and a global git pre-push hook) checks before allowing `git push` to run. Report-only for code — it never edits source or folds anything into a commit; its only writes are docs/nfrs.md on first run and the decision records under decisions/, each committed on its own. Use when the user asks to "review before I push", "run the push gate", "check my changes before pushing", "walk me through my commits", or runs `/pre-push-review` — not for dependency CVEs or lint findings (that's `pre-push-audit`) and not for reuse/simplification cleanups (that's the built-in `/code-review`).
 ---
 
 # /pre-push-review
@@ -12,19 +12,25 @@ correctness, and architecture — over the commits about to be pushed
 (performance and database-integrity agents are optional extras).
 
 Defects come back as findings to fix or accept. The architecture agent
-instead finds **design decisions**: places where the code picked one of
-several reasonable designs, drew a boundary, shaped stored data or an
-interface, or quietly accepted a trade-off. Those are put to you as
-questions, because your experience should decide them, and your answers
-are recorded in `docs/decisions.md` so the next review only asks about
-new forks. Then every commit is listed in one overview and approved
+instead finds **design decisions**: how the domain is modeled, where a
+boundary or interface sits, the shape of stored data, a structural
+pattern, or a trade-off accepted quietly. It settles the ones your input
+and the repo's accepted records already answer and puts only the rest to
+you. Every decision becomes a dated record under
+`decisions/{domain,arch,code}/` (format in
+`~/.claude/skills/design/records.md`), which later reviews enforce. Most
+decisions should already have been made with `/design` before the code
+was written; this step catches the ones that weren't.
+
+Then every commit is listed in one overview and approved
 together; nothing is hidden, and any full diff is one answer away. The
 agents' default outcome is "nothing found", and the gate only passes once
 you've approved every commit in the range.
 
 This skill never changes code. Its writes are the first-run NFR file
-(Step 2) and design decision records (Step 5), each committed on its own so
-the approval covers it. If a finding, a decision or a flagged commit needs
+(Step 2), a one-time migration of an old `docs/decisions.md` (Step 2) and
+design decision records (Step 5), each committed on its own so the approval
+covers it. If a finding, a decision or a flagged commit needs
 a code change, you make that change and re-run this skill afterward — the
 gate's record is keyed to the exact diff and commit list, so a changed diff
 or rewritten commits always need a fresh pass and a fresh approval.
@@ -146,6 +152,13 @@ checks against them.
    commit is part of what is about to be pushed, so Step 6 must list it and
    `nfr-review-agent` runs against the file this run just wrote. Do not push.
 
+**Old decision file.** If `docs/decisions.md` exists and `decisions/`
+doesn't, offer the one-time migration described in
+`~/.claude/skills/design/records.md` before running the agents, so they
+read the new layout. If the user accepts, commit it and re-list the commits
+the same way as for the NFR file. If they decline, carry on: the agent
+still reads the old file.
+
 Get the changed files with `git diff --name-only --diff-filter=ACMR <range>`.
 
 **Required agents** — always run for a `deployed` range:
@@ -157,9 +170,10 @@ Get the changed files with `git diff --name-only --diff-filter=ACMR <range>`.
   root and commit list like the others; its proposals are findings for Step 4,
   and applying them is the user's call afterward (or via `document-changes`).
 - **`correctness-review-agent`** — logic and correctness bugs.
-- **`architecture-review-agent`** — open design and architecture questions
-  for the user to decide (Step 5). It reads `docs/decisions.md` when present
-  and only asks what that file doesn't answer.
+- **`architecture-review-agent`** — pass `Mode: review`. It finds design
+  forks (domain modeling first), settles what the accepted records under
+  `decisions/` and the user's earlier input answer, and returns the rest as
+  questions for Step 5, plus any code that breaks an accepted record.
 
 **Per-repo agent** — runs whenever `docs/nfrs.md` exists at the repo root,
 including right after the first-run setup above:
@@ -219,16 +233,18 @@ If anything was selected, the push will be blocked (Step 7), but still go
 through Step 5: the answers to the design questions often shape the fix.
 Skip Step 6, since approving commits that are about to change means nothing.
 
-## Step 5 — settle open design questions
+## Step 5 — settle design decisions
 
-The architecture agent's questions are decisions, not defects: every option
-works, and the user's experience picks. If it reported none, say so in one
-line and go to Step 6.
+The architecture agent returns **open questions**, **resolved** decisions
+and **domain model changes**. Open questions are decisions, not defects:
+every option works, and the user's knowledge picks. If there are none of
+either kind, say so in one line and go to Step 6.
 
-For each question, most consequential first, post one message:
-- A heading: `### Decision 1/3 — <the question>`, then `file:line` and the
-  commit that made the choice (`git log -L` or `git blame` if the agent
-  didn't name it).
+For each open question, domain first, then by how hard it is to change
+later, post one message:
+- A heading: `### Decision 1/3 — <the question>`, its folder (`domain`,
+  `arch` or `code`), then `file:line` and the commit that made the choice
+  (`git log -L` or `git blame` if the agent didn't name it).
 - What the code does now, the options with what each buys and costs, why it
   is hard to change later (if it is), and the agent's lean. Label the lean
   as the agent's, so it doesn't read as the answer.
@@ -238,46 +254,37 @@ For each question, most consequential first, post one message:
 Then ask with AskUserQuestion — header `Decision 1/3`, the agent's options as
 choices (the current behaviour first, labelled "Keep: …"), and "Explain
 more" as the last option when there is room. The user's free-text "Other"
-is guidance too: record it as the decision.
+is guidance too. If an answer leaves the fork half-open, ask a follow-up
+until it can be written as Rules a diff could break.
+
+Then list the resolved decisions in one message, a line each with what
+settled it. Don't ask about them; the user may overrule any, which makes
+it a `decided_by: user` decision handled like an answer below.
 
 ### Handling answers
 
-- **Keep the current choice** → record it (below); nothing changes.
+- **Keep the current choice** → record it; nothing changes.
 - **A different option, or guidance the code doesn't follow yet** → record
   it, and it becomes a change to make before pushing, exactly like a
   selected finding: the push will be blocked (Step 7).
 - **Explain more** → answer in context (see "Answering in context"), then
   ask the same question again.
-- **`[decision-conflict]`** (the diff contradicts a recorded decision) →
-  options are "Keep the code: update the decision" and "Keep the decision:
-  change the code". Either way the record or the code follows the answer.
+- **`decision-conflict`** (the diff breaks an accepted record) → options
+  are "Keep the code: replace the decision" and "Keep the decision: change
+  the code". Replacing writes a new record that supersedes the old one;
+  keeping the decision blocks the push until the code follows it.
 
 ### Recording decisions
 
-Append each answer to `docs/decisions.md` at the repo root (create the file
-and `docs/` if needed) in exactly this shape, newest last:
+Follow `~/.claude/skills/design/records.md` exactly: one dated record per
+decision in its folder (`decided_by: user` for answers, `decided_by: agent`
+for resolved ones), superseding rather than editing an accepted record, and
+`decisions/domain/model.md` rewritten when a `domain/` record changes it.
 
-```markdown
-# Design decisions
-
-Recorded by `/pre-push-review` when an open design question is settled.
-`architecture-review-agent` reads this file and only asks about forks it
-doesn't answer. Edit or delete an entry to change the decision.
-
-## <short title> (YYYY-MM-DD)
-
-- **Question:** <the question as asked>
-- **Decision:** <the option chosen, or the user's guidance in their words>
-- **Why:** <the reason the user gave, or the trade-off that decided it; "not stated" if neither>
-- **Applies to:** <paths or area>
-- **Status:** <"matches the code" or "code change pending">
-```
-
-When a conflict is settled by updating the decision, edit that entry instead
-of adding one. Commit the file alone per the global commit conventions
-(subject like "Record design decisions from pre-push review", `Tested: not
-run`), then re-run `push-review-gate.sh range`: the new commit is part of
-the push, so Step 6 must list it. Do not push.
+Commit the records alone per the global commit conventions (subject like
+"Record design decisions from pre-push review", `Tested: not run`), then
+re-run `push-review-gate.sh range`: the new commit is part of the push, so
+Step 6 must list it. Do not push.
 
 ## Step 6 — approve every commit
 
@@ -392,7 +399,8 @@ Report: whether the push was classified `light` (and so skipped) or
 `deployed`, which agents ran (and whether the repo has `docs/nfrs.md`) (and
 which optional ones were skipped, and why), what each found, what the user
 chose to fix vs. acknowledge, which design questions were asked and how each
-was decided (and whether `docs/decisions.md` was committed), how many
+was decided, which the agent resolved, and the record paths committed (and
+whether an old `docs/decisions.md` was migrated), how many
 commits were approved and whether any full diffs were asked for, which were
 flagged (or that the review was stopped early), and whether a passing marker
 was written. If the push is still blocked, say so plainly and name the

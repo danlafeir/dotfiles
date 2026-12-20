@@ -127,11 +127,18 @@ SEO, security/privacy, performance, ...), and writes your choices to a
 committed `docs/nfrs.md`; later reviews also run `nfr-review-agent` against
 it. Documentation-only pushes still skip the review, so they never trigger
 the setup. Opt a repo out with `git config push-review.nfrs false`.
-`architecture-review-agent` raises open design questions (a choice between
-reasonable designs, a boundary, a data model or interface, an accepted
-trade-off) for you to decide; the answers go in a committed
-`docs/decisions.md`, which later reviews read so they only ask about new
-forks. Commits are then approved together from one overview.
+`/design` settles a piece of work's design before it is built.
+`architecture-review-agent` finds the forks in it: domain modeling first,
+then boundaries, interfaces and stored data, then structural code patterns.
+It settles the ones your input and earlier decisions already answer and asks
+you the rest. Each decision becomes a dated, immutable record in the repo's
+`decisions/domain/`, `decisions/arch/` or `decisions/code/`, plus a living
+`decisions/domain/model.md` glossary. A later record supersedes or deprecates
+an earlier one (format in `ai-tools/developer/skills/design/records.md`).
+`/pre-push-review` runs the same agent over the commits, enforces the
+accepted records, and then has you approve the commits together from one
+overview. A repo with an old `docs/decisions.md` is offered a one-time
+migration.
 - `manager/`: reserved, empty. Linked only when the `manager` profile is active.
 
 To add an agent or skill, drop it in the matching tier (`agents/<name>.md` or
