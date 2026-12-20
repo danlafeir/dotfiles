@@ -153,6 +153,16 @@ echo '*' > "$G/w/.reviewignore"; gitw add .reviewignore; gitw commit -qm "skip e
 check "loosening .reviewignore doesn't exempt the commits before it" \
   bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C7 new'"
 
+for s in $(gate pending | awk '{print $1}'); do gate record clean "$s" >/dev/null; done
+check "with everything recorded clean the gate passes" gate check
+C8=$(commit src/unreadable.sh)
+TREE=$(gitw rev-parse "$C8^{tree}")
+mv "$G/w/.git/objects/${TREE:0:2}/${TREE:2}" "$G/tree.bak"
+expect_fail "a commit git can't read is not treated as light" gate check
+check "pending still lists the unreadable commit" \
+  bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w 2>/dev/null | grep -q '$C8 new'"
+mv "$G/tree.bak" "$G/w/.git/objects/${TREE:0:2}/${TREE:2}"
+
 if [ "$FAILED" -eq 0 ]; then
   echo "All tests passed"
 else

@@ -228,10 +228,14 @@ commit_paths() {
   git -C "$REPO_ROOT" diff-tree --no-commit-id --name-only --no-renames -r --root -m --first-parent "$1"
 }
 
-# Prints `light` or `deployed` for one commit.
+# Prints `light` or `deployed` for one commit. These helpers run inside
+# $(...), where bash 3.2 drops set -e and the ERR trap doesn't fire, so every
+# git failure is checked by exit status and fails closed: an unreadable
+# commit is deployed, never light (an empty commit legitimately has no paths,
+# so emptiness alone can't be the signal).
 classify_commit() {
   local paths
-  paths=$(commit_paths "$1")
+  paths=$(commit_paths "$1") || { echo deployed; return; }
   if grep -qx '\.reviewignore' <<< "$paths"; then
     echo deployed
     return
@@ -249,7 +253,8 @@ classify_commit() {
 
 # One line per deployed, not-clean commit in the range: `<sha> new|blocked`.
 pending_commits() {
-  local ledger sha state
+  local ledger sha state commits
+  commits=$(range_commits "$(derive_range)") || return 1
   ledger=$(read_ledger)
   while IFS= read -r sha; do
     [ -z "$sha" ] && continue
@@ -257,7 +262,7 @@ pending_commits() {
     state=$(printf '%s' "$ledger" | jq -r --arg s "$sha" '.commits[$s].state // "new"')
     [ "$state" = clean ] && continue
     echo "$sha $state"
-  done < <(range_commits "$(derive_range)")
+  done <<< "$commits"
 }
 
 case "$MODE" in
@@ -270,7 +275,8 @@ case "$MODE" in
     ;;
 
   classify)
-    if [ -n "$(pending_commits)" ]; then echo deployed; else echo light; fi
+    PENDING=$(pending_commits)
+    if [ -n "$PENDING" ]; then echo deployed; else echo light; fi
     ;;
 
   ledger)
