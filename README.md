@@ -4,6 +4,10 @@ Portable dev tooling and machine provisioning: shell, editor, git, and
 AI-agent configuration that follows me from machine to machine, with
 room for per-machine and personal-versus-professional variation.
 
+For a visual tour of how the pieces fit together (provisioning, profiles,
+`.local` overrides, AI tooling and the design-and-review workflow), see
+[docs/overview.md](docs/overview.md).
+
 ## Bootstrap
 
 ```bash
@@ -67,6 +71,7 @@ directory and run `./bootstrap.sh --profile <name>`.
 | `AGENTS.md`, `CLAUDE.md` | Global agent instructions (symlinked to `~/AGENTS.md` and `~/.claude/CLAUDE.md`); rules for working in this repo. |
 | `link-local.sh` | Installs gitignored `.local` files. |
 | `tests/run.sh` | Tests against a throwaway `$HOME`. |
+| `docs/` | `overview.md` (diagrams of how it fits together), `roadmap.md` (known gaps). |
 
 ## Local customization
 
