@@ -213,14 +213,17 @@ Claude Code hook and the git `pre-push` hook ask the same script, so they
 can't disagree. Review is per commit: the gate keeps a ledger of reviewed
 commits by SHA, each `clean` or `blocked` with open items, so no commit is
 reviewed twice. Which paths skip review is the repo's gitignore-style
-`.reviewignore` (or the gate's default list without one).
+`.reviewignore` (or the gate's default list without one). A path skips only
+when the list at the push base and the list at the pushed tip both skip it,
+so a new `!` line adds review at once but a new skip pattern takes effect
+only after it has been pushed.
 
 ```mermaid
 flowchart TD
   push(["git push"]) --> enabled{"push-review.enabled<br/>in this repo?"}
   enabled -- no --> allow(["push proceeds"])
   enabled -- yes --> each["for each commit any pushed ref<br/>would send (git pre-push hook)"]
-  each --> light{"every path on the skip list?<br/>(.reviewignore never is)"}
+  each --> light{"every path on the skip list<br/>at push base AND at the pushed tip?<br/>(.reviewignore never is)"}
   light -- "yes: light" --> next(["next commit"])
   light -- "no: deployed" --> ledger{"in the review ledger?"}
   ledger -- no --> block(["blocked: run /pre-push-review"])
