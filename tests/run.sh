@@ -67,4 +67,59 @@ check "re-running bootstrap repairs the link" \
 expect_fail "unknown profile is rejected" sandbox "$H2" "$REPO/bootstrap.sh" --dry-run --profile nope
 expect_fail "unknown flag is rejected" sandbox "$H2" "$REPO/bootstrap.sh" --bogus
 
+# --- push-review-gate.sh -----------------------------------------------
+GATE="$REPO/ai-tools/developer/hooks/push-review-gate.sh"
+G="$TMP/gate"; mkdir -p "$G"
+git init -q --bare "$G/remote.git"
+git init -q -b main "$G/w"
+gitw() { git -C "$G/w" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+commit() { # commit FILE [CONTENT]
+  mkdir -p "$G/w/$(dirname "$1")"; echo "${2:-$RANDOM}" > "$G/w/$1"
+  gitw add -A >/dev/null; gitw commit -qm "change $1"; gitw rev-parse HEAD
+}
+gate() { CLAUDE_STATE_DIR="$G/state" "$GATE" "$1" "$G/w" "${@:2}"; }
+commit README.md >/dev/null
+gitw remote add origin "$G/remote.git"; gitw push -q -u origin main 2>/dev/null
+
+check "without .reviewignore, skip-list prints the default list" \
+  bash -c "CLAUDE_STATE_DIR=$G/state $GATE skip-list $G/w | grep -qx '\*.md'"
+C1=$(commit src/app.sh)
+expect_fail "gate blocks an unreviewed deployed commit" gate check
+check "pending lists it as new" bash -c "[ \"\$(CLAUDE_STATE_DIR=$G/state $GATE pending $G/w)\" = '$C1 new' ]"
+gate record clean "$C1" >/dev/null
+check "gate passes once the commit is recorded clean" gate check
+commit docs/notes.md >/dev/null
+check "a later docs-only commit needs no review" gate check
+C2=$(commit src/lib.sh)
+check "only the new deployed commit is pending" \
+  bash -c "[ \"\$(CLAUDE_STATE_DIR=$G/state $GATE pending $G/w)\" = '$C2 new' ]"
+echo "finding: unquoted var" > "$G/items"
+gate record blocked "$C2" --items-file "$G/items" >/dev/null
+expect_fail "gate blocks a commit recorded blocked" gate check
+check "pending marks it blocked" \
+  bash -c "[ \"\$(CLAUDE_STATE_DIR=$G/state $GATE pending $G/w)\" = '$C2 blocked' ]"
+gate record clean "$C2" >/dev/null
+check "resolving it as clean passes the gate" gate check
+before=$(gate ledger); gate record clean "$C2" >/dev/null
+check "recording the same state twice changes nothing" bash -c "[ '$before' = '$(gate ledger)' ]"
+gitw commit -q --amend -m "reworded"
+expect_fail "a rewritten commit (new SHA) needs review again" gate check
+gate record clean "$(gitw rev-parse HEAD)" >/dev/null
+check "recording drops commits no longer in the push range" \
+  bash -c "! CLAUDE_STATE_DIR=$G/state $GATE ledger $G/w | jq -e --arg s $C2 '.commits | has(\$s)' >/dev/null"
+printf '*.md\n!ai-tools/**\n' > "$G/w/.reviewignore"
+gitw add .reviewignore; gitw commit -qm "add reviewignore"
+check "a commit changing .reviewignore is always deployed" \
+  bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q \"\$(git -C $G/w rev-parse HEAD) new\""
+gate record clean "$(gitw rev-parse HEAD)" >/dev/null
+C3=$(commit ai-tools/x/SKILL.md)
+check ".reviewignore negation brings a path back into review" \
+  bash -c "[ \"\$(CLAUDE_STATE_DIR=$G/state $GATE pending $G/w)\" = '$C3 new' ]"
+gate record clean "$C3" >/dev/null
+commit notes.md >/dev/null
+check ".reviewignore replaces the built-in list but still skips what it names" gate check
+echo '{"diff_hash":"x","passed":true,"walked_commits":[]}' > "$(ls "$G"/state/pre-push-review/*.json)"
+expect_fail "an old-format marker counts as no review" gate check
+expect_fail "recording a commit outside the push range is refused" gate record clean "$(gitw rev-parse origin/main)"
+
 [ "$FAILED" -eq 0 ] && echo "All tests passed" || { echo "Some tests failed"; exit 1; }

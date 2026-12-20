@@ -171,12 +171,13 @@ sequenceDiagram
   D->>R: commit dated records (+ model.md)
   C->>C: implement to the records, commit
   C->>P: before pushing deployed code
-  P->>A: Mode: review (+ security, correctness, docs, NFR agents)
-  A-->>P: unrecorded forks · conflicts with records
+  P->>G: pending: new + blocked commits only
+  P->>A: Mode: review over those (+ security, correctness, docs, NFR agents)
+  A-->>P: unrecorded forks · conflicts with records · blocked items resolved?
   P->>U: findings + remaining questions; approval only on ⚠ check / doubt
-  P->>G: mark-passed (diff hash + commit list)
+  P->>G: record each commit clean, or blocked with its open items
   C->>G: git push
-  G-->>C: pass if diff and commits still match
+  G-->>C: pass when every deployed commit is clean
 ```
 
 ### Design decision records
@@ -209,23 +210,23 @@ stateDiagram-v2
 
 Opt a repo in with `~/.claude/hooks/push-review-install-hook.sh`. Both the
 Claude Code hook and the git `pre-push` hook ask the same script, so they
-can't disagree.
+can't disagree. Review is per commit: the gate keeps a ledger of reviewed
+commits by SHA, each `clean` or `blocked` with open items, so no commit is
+reviewed twice. Which paths skip review is the repo's gitignore-style
+`.reviewignore` (or the gate's default list without one).
 
 ```mermaid
 flowchart TD
   push(["git push"]) --> enabled{"push-review.enabled<br/>in this repo?"}
   enabled -- no --> allow(["push proceeds"])
-  enabled -- yes --> cls{"classify range"}
-  cls -- "light: only docs, tests,<br/>build/CI config" --> allow
-  cls -- deployed --> marker{"review marker<br/>recorded?"}
-  marker -- no --> block(["blocked: run /pre-push-review"])
-  marker -- yes --> hash{"diff hash<br/>matches?"}
-  hash -- no --> block
-  hash -- yes --> commits{"same commit list<br/>as reviewed?"}
-  commits -- no --> block
-  commits -- yes --> passed{"marked passed?"}
-  passed -- no --> block
-  passed -- yes --> allow
+  enabled -- yes --> each["for each commit<br/>in the push range"]
+  each --> light{"every path on the skip list?<br/>(.reviewignore never is)"}
+  light -- "yes: light" --> next(["next commit"])
+  light -- "no: deployed" --> ledger{"in the review ledger?"}
+  ledger -- no --> block(["blocked: run /pre-push-review"])
+  ledger -- "yes, blocked" --> block
+  ledger -- "yes, clean" --> next
+  next -- "all commits done" --> allow
 ```
 
 `git push --no-verify` skips the git hook; it is a speed bump, not a lock.

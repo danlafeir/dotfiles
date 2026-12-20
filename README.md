@@ -142,8 +142,12 @@ you the rest. Each decision becomes a dated, immutable record in the repo's
 an earlier one (format in `ai-tools/developer/skills/design/records.md`).
 `/pre-push-review` runs the same agent over the commits, enforces the
 accepted records, and asks you to approve commits only when one raises
-doubt. A repo with an old `docs/decisions.md` is offered a one-time
-migration.
+doubt. It reviews each commit once and records it as clean, or blocked
+with its open items. A re-run reviews only new commits and re-checks the
+blocked ones. Commits touching only paths in the repo's gitignore-style
+`.reviewignore` (written on the first review, starting from docs, tests
+and build config) skip review. A repo with an old `docs/decisions.md` is
+offered a one-time migration.
 - `manager/`: reserved, empty. Linked only when the `manager` profile is active.
 
 To add an agent or skill, drop it in the matching tier (`agents/<name>.md` or

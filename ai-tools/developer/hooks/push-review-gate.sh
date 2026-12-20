@@ -1,36 +1,39 @@
 #!/usr/bin/env bash
 # Shared check for the push-review gate. Both enforcement layers —
 # push-review-pretooluse.sh (a Claude Code PreToolUse hook) and
-# ../git-hooks/pre-push (a real git hook) — call this script rather than
-# each computing the diff hash themselves, so they can never disagree about
-# what counts as "reviewed." Caller-agnostic contract: exit 0 = pass,
-# exit 1 = block (for any reason, including internal errors — fails closed).
-# A one-line human-readable reason is always printed to stdout.
+# ../git-hooks/pre-push (a real git hook) — call only `check` here, and the
+# pre-push-review skill asks `range`, `classify` and `pending`, so none of
+# them can disagree about what counts as reviewed. Caller-agnostic contract:
+# exit 0 = pass, exit 1 = block (for any reason, including internal errors —
+# fails closed). A one-line human-readable reason is always printed to stdout.
 #
 # Usage:
 #   push-review-gate.sh check <repo-root>
 #   push-review-gate.sh range <repo-root>
 #   push-review-gate.sh classify <repo-root>
-#   push-review-gate.sh mark-passed <repo-root> [--findings-file <path>]
+#   push-review-gate.sh pending <repo-root>
+#   push-review-gate.sh ledger <repo-root>
+#   push-review-gate.sh skip-list <repo-root>
+#   push-review-gate.sh record <repo-root> clean <sha>... [--findings-file <path>]
+#   push-review-gate.sh record <repo-root> blocked <sha> --items-file <path>
 #
-# `range` prints the commit range the gate treats as "what's about to be
-# pushed", so callers that need to list or diff those commits (the
-# pre-push-review skill) share this script's definition of it.
+# Review is per commit (decisions/arch/2026-12-20-review-ledger-per-commit.md):
+# a commit is reviewed once, identified by its SHA, and stays reviewed while
+# it is in the push range. The review ledger is one versioned JSON file per
+# repo holding a state per reviewed commit: `clean`, or `blocked` with the
+# open items that block it.
 #
-# `classify` prints `deployed` or `light`. A range is `light` only when every
-# changed path is documentation, tests, or build/CI config — none of which
-# ship in a deployed artifact — and `check` passes those pushes without a
-# recorded review. Anything unrecognised counts as `deployed`, so a path the
-# patterns below don't know about fails closed into requiring the review.
+# A commit is `light` when every path it changes is on the skip list, and
+# light commits need no review. The skip list is the repo's `.reviewignore`
+# at HEAD when it exists, else the default list below; both are gitignore
+# syntax, matched by git itself. `skip-list` prints the one in effect. `.reviewignore` itself is never skippable, so
+# loosening the list is always reviewed. Unmatched paths are deployed.
 #
-# `mark-passed` is only ever meant to be run by the `pre-push-review` skill,
-# after it has shown the user its aggregated findings, the user has fixed or
-# explicitly acknowledged them, and every commit in the range has been
-# listed to the user (who is asked to approve only the commits that raise
-# doubt). The marker records those commit SHAs and `check` requires them to
-# still match the range: the diff hash alone covers only the cumulative
-# diff, so an amended message or reordered commits with the same net
-# content would otherwise keep a pass for commits that were never listed.
+# `range` prints the push range. `pending` prints one line per deployed
+# commit in it that is not clean: `<sha> new` or `<sha> blocked`.
+# `classify` prints `deployed` if anything is pending, else `light`.
+# `check` passes when nothing is pending. `record` is only ever meant to be
+# run by the pre-push-review skill, for the commits that run reviewed.
 
 set -euo pipefail
 # Deliberately not -E (errtrace): with it set, this trap fires inside the
@@ -43,12 +46,12 @@ set -euo pipefail
 trap 'echo "push-review-gate.sh: internal error - failing closed"; exit 1' ERR
 
 STATE_DIR="${CLAUDE_STATE_DIR:-$HOME/.claude/state}/pre-push-review"
+LEDGER_VERSION=2
 
 usage() {
-  echo "Usage: $(basename "$0") check <repo-root>" >&2
-  echo "       $(basename "$0") range <repo-root>" >&2
-  echo "       $(basename "$0") classify <repo-root>" >&2
-  echo "       $(basename "$0") mark-passed <repo-root> [--findings-file <path>]" >&2
+  echo "Usage: $(basename "$0") check|range|classify|pending|ledger|skip-list <repo-root>" >&2
+  echo "       $(basename "$0") record <repo-root> clean <sha>... [--findings-file <path>]" >&2
+  echo "       $(basename "$0") record <repo-root> blocked <sha> --items-file <path>" >&2
   exit 1
 }
 
@@ -82,59 +85,148 @@ derive_range() {
     fi
   done
   # No upstream and no remote-tracking branch to compare against at all
-  # (e.g. a repo that has never been pushed): review the entire current
-  # history, since all of it is about to become the first push.
-  local empty_tree
-  empty_tree=$(git -C "$REPO_ROOT" hash-object -t tree /dev/null)
-  echo "${empty_tree}..HEAD"
-}
-
-diff_hash() {
-  git -C "$REPO_ROOT" diff "$1" | shasum -a 256 | awk '{print $1}'
+  # (e.g. a repo that has never been pushed): every commit reachable from
+  # HEAD is about to become the first push.
+  echo HEAD
 }
 
 range_commits() {
   git -C "$REPO_ROOT" rev-list --reverse "$1"
 }
 
-marker_path() {
+ledger_path() {
   local id
   id=$(printf '%s' "$REPO_ROOT" | shasum -a 256 | awk '{print $1}')
   echo "$STATE_DIR/$id.json"
 }
 
-# Lockfiles and Dockerfiles count as build config. Dependency manifests
-# (package.json, go.mod, requirements.txt, ...) and deploy/infra config are
-# deliberately absent: they change what ships, so they stay `deployed`.
-# --no-renames lists both sides of a move, so renaming src/ code into docs/
-# can't hide the deleted source path.
-is_non_deployed_path() {
-  case "$1" in
-    *.md|*.mdx|*.rst|*.adoc|docs/*|doc/*|LICENSE*|CHANGELOG*) return 0 ;;
-    test/*|tests/*|*/test/*|*/tests/*|__tests__/*|*/__tests__/*) return 0 ;;
-    spec/*|*/spec/*|testdata/*|*/testdata/*|*/fixtures/*) return 0 ;;
-    *_test.go|*_test.py|test_*.py|*/test_*.py|*.test.*|*.spec.*) return 0 ;;
-    .github/*|.gitlab-ci.yml|.circleci/*|Makefile|*/Makefile|justfile) return 0 ;;
-    .pre-commit-config.yaml|.editorconfig|.gitignore|.gitattributes) return 0 ;;
-    Dockerfile|Dockerfile.*|*/Dockerfile|*/Dockerfile.*|*.dockerfile|.dockerignore) return 0 ;;
-    package-lock.json|*/package-lock.json|yarn.lock|*/yarn.lock) return 0 ;;
-    pnpm-lock.yaml|*/pnpm-lock.yaml|go.sum|*/go.sum|Cargo.lock|*/Cargo.lock) return 0 ;;
-    poetry.lock|*/poetry.lock|uv.lock|*/uv.lock|Pipfile.lock|*/Pipfile.lock) return 0 ;;
-    Gemfile.lock|*/Gemfile.lock|composer.lock|*/composer.lock) return 0 ;;
-  esac
-  return 1
+# Prints the ledger, or an empty one when it is missing or another version:
+# an old-format marker counts as no review recorded (fails closed).
+read_ledger() {
+  local file
+  file=$(ledger_path)
+  if [ -f "$file" ] && jq -e --argjson v "$LEDGER_VERSION" '.version == $v' "$file" >/dev/null 2>&1; then
+    cat "$file"
+  else
+    jq -n --argjson v "$LEDGER_VERSION" --arg repo "$REPO_ROOT" '{version: $v, repo_root: $repo, commits: {}}'
+  fi
 }
 
-classify_range() {
-  local path
-  while IFS= read -r path; do
-    [ -z "$path" ] && continue
-    if ! is_non_deployed_path "$path"; then
-      echo deployed
-      return
-    fi
-  done < <(git -C "$REPO_ROOT" diff --name-only --no-renames "$1")
-  echo light
+# The default skip list, in gitignore syntax: used when the repo has no
+# .reviewignore, and printed by `skip-list` as the starting point for one.
+# Lockfiles and Dockerfiles count as build config. Dependency manifests
+# (package.json, go.mod, requirements.txt, ...) and deploy/infra config are
+# deliberately absent: they change what ships, so they stay deployed.
+default_skip_list() {
+  cat <<'EOF'
+# Paths /pre-push-review skips. Gitignore syntax: later lines win, and a
+# `!pattern` line brings a path back into review. Paths that match nothing
+# here are reviewed. A change to this file is always reviewed.
+
+# Documentation
+*.md
+*.mdx
+*.rst
+*.adoc
+/docs/
+/doc/
+/LICENSE*
+/CHANGELOG*
+
+# Tests
+test/
+tests/
+__tests__/
+spec/
+testdata/
+fixtures/
+*_test.go
+*_test.py
+test_*.py
+*.test.*
+*.spec.*
+
+# Build and CI config
+/.github/
+/.gitlab-ci.yml
+/.circleci/
+Makefile
+/justfile
+/.pre-commit-config.yaml
+/.editorconfig
+/.gitignore
+/.gitattributes
+Dockerfile
+Dockerfile.*
+*.dockerfile
+/.dockerignore
+
+# Lockfiles
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+go.sum
+Cargo.lock
+poetry.lock
+uv.lock
+Pipfile.lock
+Gemfile.lock
+composer.lock
+EOF
+}
+
+active_skip_list() {
+  if git -C "$REPO_ROOT" cat-file -e HEAD:.reviewignore 2>/dev/null; then
+    git -C "$REPO_ROOT" show HEAD:.reviewignore
+  else
+    default_skip_list
+  fi
+}
+
+# A throwaway repo whose .gitignore is the active skip list, so
+# `git check-ignore` gives exact gitignore semantics (negation, anchors,
+# directory patterns).
+SKIP_REPO=$(mktemp -d)
+cleanup() { rm -rf "$SKIP_REPO"; }
+trap cleanup EXIT
+git -C "$SKIP_REPO" init -q
+active_skip_list > "$SKIP_REPO/.gitignore"
+
+commit_paths() {
+  # --root lists a root commit's paths; -m --first-parent diffs a merge
+  # against its first parent. --no-renames lists both sides of a move, so
+  # renaming code into docs/ can't hide the deleted source path.
+  git -C "$REPO_ROOT" diff-tree --no-commit-id --name-only --no-renames -r --root -m --first-parent "$1"
+}
+
+# Prints `light` or `deployed` for one commit.
+classify_commit() {
+  local paths
+  paths=$(commit_paths "$1")
+  if printf '%s\n' "$paths" | grep -qx '\.reviewignore'; then
+    echo deployed
+    return
+  fi
+  local skipped
+  skipped=$(printf '%s\n' "$paths" | sed '/^$/d' | git -C "$SKIP_REPO" check-ignore --no-index --stdin || true)
+  if [ "$(printf '%s\n' "$paths" | sed '/^$/d' | sort)" = "$(printf '%s\n' "$skipped" | sed '/^$/d' | sort)" ]; then
+    echo light
+  else
+    echo deployed
+  fi
+}
+
+# One line per deployed, not-clean commit in the range: `<sha> new|blocked`.
+pending_commits() {
+  local ledger sha state
+  ledger=$(read_ledger)
+  while IFS= read -r sha; do
+    [ -z "$sha" ] && continue
+    [ "$(classify_commit "$sha")" = light ] && continue
+    state=$(printf '%s' "$ledger" | jq -r --arg s "$sha" '.commits[$s].state // "new"')
+    [ "$state" = clean ] && continue
+    echo "$sha $state"
+  done < <(range_commits "$(derive_range)")
 }
 
 case "$MODE" in
@@ -142,84 +234,87 @@ case "$MODE" in
     derive_range
     ;;
 
+  pending)
+    pending_commits
+    ;;
+
   classify)
-    classify_range "$(derive_range)"
+    if [ -n "$(pending_commits)" ]; then echo deployed; else echo light; fi
+    ;;
+
+  ledger)
+    read_ledger
+    ;;
+
+  skip-list)
+    active_skip_list
     ;;
 
   check)
-    RANGE=$(derive_range)
-    if [ "$(classify_range "$RANGE")" = light ]; then
-      echo "range $RANGE changes only docs, tests, or build config - no /pre-push-review needed"
+    PENDING=$(pending_commits)
+    if [ -z "$PENDING" ]; then
+      echo "every deployed commit in $(derive_range) is reviewed and clean"
       exit 0
     fi
-    HASH=$(diff_hash "$RANGE")
-    MARKER=$(marker_path)
-
-    if [ ! -f "$MARKER" ]; then
-      echo "no /pre-push-review run recorded for $REPO_ROOT - run /pre-push-review first"
-      exit 1
-    fi
-
-    STORED_HASH=$(jq -r '.diff_hash // empty' "$MARKER")
-    PASSED=$(jq -r '.passed // false' "$MARKER")
-
-    if [ "$STORED_HASH" != "$HASH" ]; then
-      echo "diff has changed since the last /pre-push-review run (range $RANGE) - re-run it"
-      exit 1
-    fi
-    if ! jq -e 'has("walked_commits")' "$MARKER" >/dev/null; then
-      echo "last /pre-push-review run predates the commit approval step - re-run it"
-      exit 1
-    fi
-    STORED_COMMITS=$(jq -r '.walked_commits[]' "$MARKER")
-    CURRENT_COMMITS=$(range_commits "$RANGE")
-    if [ "$STORED_COMMITS" != "$CURRENT_COMMITS" ]; then
-      echo "commits in range $RANGE changed since the last commit approval - re-run /pre-push-review"
-      exit 1
-    fi
-    if [ "$PASSED" != "true" ]; then
-      echo "last /pre-push-review run for this diff did not pass"
-      exit 1
-    fi
-
-    echo "pre-push-review passed for $REPO_ROOT (range $RANGE)"
-    exit 0
+    NEW=$(printf '%s\n' "$PENDING" | grep -c ' new$' || true)
+    BLOCKED=$(printf '%s\n' "$PENDING" | grep -c ' blocked$' || true)
+    echo "$NEW unreviewed and $BLOCKED blocked commit(s) in $(derive_range) - run /pre-push-review"
+    exit 1
     ;;
 
-  mark-passed)
+  record)
+    [ $# -ge 2 ] || usage
+    STATE="$1"
+    shift
+    SHAS=()
     FINDINGS_FILE=""
+    ITEMS_FILE=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --findings-file)
-          FINDINGS_FILE="$2"
-          shift 2
-          ;;
-        *)
-          usage
-          ;;
+        --findings-file) FINDINGS_FILE="$2"; shift 2 ;;
+        --items-file) ITEMS_FILE="$2"; shift 2 ;;
+        -*) usage ;;
+        *) SHAS+=("$(git -C "$REPO_ROOT" rev-parse --verify "$1^{commit}")"); shift ;;
       esac
     done
+    [ "${#SHAS[@]}" -ge 1 ] || usage
+    case "$STATE" in
+      clean) [ -z "$ITEMS_FILE" ] || usage ;;
+      blocked) [ -n "$ITEMS_FILE" ] && [ -f "$ITEMS_FILE" ] && [ "${#SHAS[@]}" -eq 1 ] || usage ;;
+      *) usage ;;
+    esac
 
-    RANGE=$(derive_range)
-    HASH=$(diff_hash "$RANGE")
-    COMMITS=$(range_commits "$RANGE")
-    mkdir -p "$STATE_DIR"
-    MARKER=$(marker_path)
+    IN_RANGE=$(range_commits "$(derive_range)")
+    for sha in "${SHAS[@]}"; do
+      printf '%s\n' "$IN_RANGE" | grep -qx "$sha" || { echo "$sha is not in the push range $(derive_range)"; exit 1; }
+    done
+
+    FINDINGS=null
+    [ -n "$FINDINGS_FILE" ] && [ -f "$FINDINGS_FILE" ] && FINDINGS=$(jq -Rs . "$FINDINGS_FILE")
+    ITEMS=null
+    [ -n "$ITEMS_FILE" ] && ITEMS=$(jq -Rs . "$ITEMS_FILE")
     TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    mkdir -p "$STATE_DIR"
+    FILE=$(ledger_path)
+    TMP=$(mktemp "$STATE_DIR/ledger.XXXXXX")
 
-    if [ -n "$FINDINGS_FILE" ] && [ -f "$FINDINGS_FILE" ]; then
-      jq -n --arg repo "$REPO_ROOT" --arg hash "$HASH" --arg range "$RANGE" \
-        --arg ts "$TIMESTAMP" --arg commits "$COMMITS" --rawfile findings "$FINDINGS_FILE" \
-        '{repo_root: $repo, diff_hash: $hash, range: $range, timestamp: $ts, passed: true, walked_commits: ($commits | split("\n") | map(select(. != ""))), acknowledged_findings: $findings}' \
-        > "$MARKER"
-    else
-      jq -n --arg repo "$REPO_ROOT" --arg hash "$HASH" --arg range "$RANGE" \
-        --arg ts "$TIMESTAMP" --arg commits "$COMMITS" \
-        '{repo_root: $repo, diff_hash: $hash, range: $range, timestamp: $ts, passed: true, walked_commits: ($commits | split("\n") | map(select(. != ""))), acknowledged_findings: null}' \
-        > "$MARKER"
-    fi
-
-    echo "pre-push-review marker written for $REPO_ROOT (diff hash ${HASH:0:12}...)"
+    # Entries outside the push range (pushed or discarded) are dropped on
+    # every write, so the ledger stays bounded.
+    read_ledger | jq \
+      --arg state "$STATE" --arg ts "$TIMESTAMP" \
+      --argjson findings "$FINDINGS" --argjson items "$ITEMS" \
+      --arg shas "$(printf '%s\n' "${SHAS[@]}")" --arg range "$IN_RANGE" '
+        ($range | split("\n") | map(select(. != ""))) as $keep
+        | .commits |= with_entries(select(.key as $k | $keep | index($k)))
+        | reduce ($shas | split("\n") | map(select(. != "")))[] as $s (.;
+            if .commits[$s].state == $state and .commits[$s].open_items == $items
+            then .
+            else .commits[$s] = {state: $state, reviewed_at: $ts,
+                                 acknowledged_findings: $findings, open_items: $items}
+            end)
+      ' > "$TMP"
+    mv "$TMP" "$FILE"
+    echo "recorded ${#SHAS[@]} commit(s) as $STATE for $REPO_ROOT"
     ;;
 
   *)

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse backstop for the "don't push without a passing pre-push-review"
 # policy in AGENTS.md. Blocks `git push` run as a Bash
-# tool call unless push-review-gate.sh confirms the current diff has an
-# up-to-date passing marker. Fails closed: any internal error blocks too.
+# tool call unless push-review-gate.sh confirms every deployed commit about
+# to be pushed is reviewed clean. Fails closed: any internal error blocks too.
 # Companion to ../git-hooks/pre-push, which enforces the same check for
 # pushes run outside Claude Code.
 
@@ -67,7 +67,7 @@ fi
 
 if ! REASON=$("$GATE_SCRIPT" check "$CWD" 2>&1); then
   echo "BLOCKED by push-review-pretooluse.sh: $REASON" >&2
-  echo "Policy: pushing requires a passing /pre-push-review for the current diff. Run /pre-push-review, address or acknowledge its findings, then push again." >&2
+  echo "Policy: pushing requires every deployed commit to be reviewed clean by /pre-push-review. Run /pre-push-review, address or acknowledge its findings, then push again." >&2
   exit 2
 fi
 
