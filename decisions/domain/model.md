@@ -15,6 +15,7 @@ record that established it.
 | Open item | A finding to fix, a flagged commit's concern, or a pending decision that blocks a reviewed commit | `open_items` | arch/2026-12-20-blocked-review-keeps-per-commit-state |
 | Review ledger | The per-repo record of reviewed commits that the gate checks | ledger file | arch/2026-12-20-review-ledger-per-commit |
 | Pending commit | A deployed commit in the push range that is not `clean`: either new (never reviewed) or blocked | `pending` | code/2026-12-20-review-only-pending-commits |
+| Review target | A commit a `/pre-push-review` run reviews and records: every pending commit, or every commit (light ones included) in a range the user names | targets | code/2026-12-20-review-only-pending-commits |
 
 ## Concepts
 
@@ -41,4 +42,6 @@ another version counts as empty.
 
 The gate script owns every one of these judgements (range, skip list,
 light/deployed, pending, pass). `/pre-push-review` asks the gate and
-records reviews; the two hooks only ask `check`.
+records reviews; the two hooks only ask `check`. `classify` answers for
+the push (is anything pending?), not for one commit: `light` there means
+the push needs no review.
