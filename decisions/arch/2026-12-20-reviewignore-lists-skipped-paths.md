@@ -1,11 +1,11 @@
 ---
 title: A gitignore-style .reviewignore lists the paths that skip review
 date: 2026-12-20
-status: accepted
+status: superseded
 decided_by: user
 applies_to: [ai-tools/developer/hooks/push-review-gate.sh, ai-tools/developer/skills/pre-push-review/SKILL.md, .reviewignore]
 supersedes: []
-superseded_by: null
+superseded_by: arch/2026-12-20-reviewignore-lists-skipped-paths-2.md
 deprecated: null
 related: [arch/2026-12-20-classify-each-commit.md]
 ---

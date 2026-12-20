@@ -143,4 +143,14 @@ echo '{"diff_hash":"x","passed":true,"walked_commits":[]}' > "$(ls "$G"/state/pr
 expect_fail "an old-format marker counts as no review" gate check
 expect_fail "recording a commit outside the push range is refused" gate record clean "$(gitw rev-parse origin/main)"
 
+gitw push -q origin main 2>/dev/null
+printf '*.md\n' > "$G/w/.reviewignore"; gitw add .reviewignore; gitw commit -qm "md only"
+gitw push -q origin main 2>/dev/null
+C7=$(commit tests/foo.sh)
+check "a pushed .reviewignore is the whole list (tests/ no longer skipped)" \
+  bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C7 new'"
+echo '*' > "$G/w/.reviewignore"; gitw add .reviewignore; gitw commit -qm "skip everything"
+check "loosening .reviewignore doesn't exempt the commits before it" \
+  bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C7 new'"
+
 [ "$FAILED" -eq 0 ] && echo "All tests passed" || { echo "Some tests failed"; exit 1; }

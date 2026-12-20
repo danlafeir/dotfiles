@@ -8,7 +8,7 @@ record that established it.
 | Term | Meaning | In code | Record |
 |---|---|---|---|
 | Push range | The commits about to be pushed: `@{u}..HEAD`, else since the merge base with origin's main, else all history | `derive_range` | domain/2026-12-20-push-review-vocabulary |
-| Skip list | The gitignore-style patterns naming paths that skip review: `.reviewignore`, or the gate's built-in list without one | `.reviewignore`, `active_skip_list`, `default_skip_list` | arch/2026-12-20-reviewignore-lists-skipped-paths |
+| Skip list | The gitignore-style patterns naming paths that skip review: `.reviewignore`, or the gate's built-in list without one | `.reviewignore`, `skip_list_at`, `default_skip_list` | arch/2026-12-20-reviewignore-lists-skipped-paths-2, arch/2026-12-20-loosened-skip-list-applies-after-push |
 | Light commit | A commit whose own changed paths are all on the skip list; needs no review | `light` | arch/2026-12-20-classify-each-commit |
 | Deployed commit | A commit that changes at least one path not on the skip list | `deployed` | arch/2026-12-20-classify-each-commit |
 | Reviewed commit | A commit, identified by SHA, that a `/pre-push-review` run reviewed; its state is `clean` or `blocked` | ledger entry | arch/2026-12-20-reviewed-commit-identity-is-sha |

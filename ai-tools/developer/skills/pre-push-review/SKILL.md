@@ -201,7 +201,10 @@ and keeps the gate's default list), skip this block. Otherwise:
 5. **Commit it alone** (subject like "Declare which paths skip pre-push
    review", body naming the repo-specific lines, `Tested: not run`). A
    change to `.reviewignore` is always reviewed, so re-run `pending`: the
-   new commit is a target of this run.
+   new commit is a target of this run. Tell the user that `!` lines (more
+   review) apply at once, while added skip patterns (less review) apply
+   only once the file has been pushed: a path skips review only when the
+   lists at the push base and at HEAD both skip it.
 
 **Old decision file.** If `docs/decisions.md` exists and `decisions/`
 doesn't, offer the one-time migration described in

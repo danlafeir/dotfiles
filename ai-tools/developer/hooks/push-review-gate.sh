@@ -24,9 +24,10 @@
 # open items that block it.
 #
 # A commit is `light` when every path it changes is on the skip list, and
-# light commits need no review. The skip list is the repo's `.reviewignore`
-# at HEAD when it exists, else the default list below; both are gitignore
-# syntax, matched by git itself. `skip-list` prints the one in effect. `.reviewignore` itself is never skippable, so
+# light commits need no review. The skip list is a commit's `.reviewignore`,
+# else the default list below; both are gitignore syntax, matched by git
+# itself. A path skips review only if the lists at the push base and at
+# HEAD both skip it. `skip-list` prints the list HEAD declares. `.reviewignore` itself is never skippable, so
 # loosening the list is always reviewed. Unmatched paths are deployed.
 #
 # `range` prints the push range. `pending` prints one line per deployed
@@ -176,29 +177,49 @@ composer.lock
 EOF
 }
 
-active_skip_list() {
-  if git -C "$REPO_ROOT" cat-file -e HEAD:.reviewignore 2>/dev/null; then
-    git -C "$REPO_ROOT" show HEAD:.reviewignore
+# The skip list a commit declares: its .reviewignore, else the default.
+# An empty rev (a push range with no base) means the default.
+skip_list_at() {
+  if [ -n "$1" ] && git -C "$REPO_ROOT" cat-file -e "$1:.reviewignore" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$1:.reviewignore"
   else
     default_skip_list
   fi
 }
 
-# A throwaway repo whose .gitignore is the active skip list, so
-# `git check-ignore` gives exact gitignore semantics (negation, anchors,
-# directory patterns). It runs with no global or system config, no
-# excludes file and case-sensitive matching: otherwise the user's own
-# ignore patterns would skip paths no list names, and macOS's
-# core.ignoreCase would classify differently than Linux.
-skip_git() {
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git -C "$SKIP_REPO" -c core.excludesFile=/dev/null -c core.ignoreCase=false "$@"
+# The commit the push range starts from, or empty when it has none.
+range_base() {
+  local range
+  range=$(derive_range)
+  case "$range" in
+    *..*) echo "${range%%..*}" ;;
+  esac
 }
-SKIP_REPO=$(mktemp -d)
-cleanup() { rm -rf "$SKIP_REPO"; }
+
+# Throwaway repos whose .gitignore is a skip list, so `git check-ignore`
+# gives exact gitignore semantics (negation, anchors, directory patterns).
+# They run with no global or system config, no excludes file and
+# case-sensitive matching: otherwise the user's own ignore patterns would
+# skip paths no list names, and macOS's core.ignoreCase would classify
+# differently than Linux.
+#
+# A path is skipped only when the list at the push base AND the list at
+# HEAD both skip it (decisions/arch/2026-12-20-loosened-skip-list-applies-
+# after-push.md): tightening applies at once, but a loosening only once it
+# has been pushed, so a commit that loosens the list can't exempt the
+# unreviewed commits before it.
+skip_git() { # skip_git <dir> <git args>...
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    git -C "$1" -c core.excludesFile=/dev/null -c core.ignoreCase=false "${@:2}"
+}
+SKIP_BASE=$(mktemp -d)
+SKIP_HEAD=$(mktemp -d)
+cleanup() { rm -rf "$SKIP_BASE" "$SKIP_HEAD"; }
 trap cleanup EXIT
-skip_git init -q --template=
-active_skip_list > "$SKIP_REPO/.gitignore"
+skip_git "$SKIP_BASE" init -q --template=
+skip_git "$SKIP_HEAD" init -q --template=
+skip_list_at "$(range_base)" > "$SKIP_BASE/.gitignore"
+skip_list_at HEAD > "$SKIP_HEAD/.gitignore"
 
 commit_paths() {
   # --root lists a root commit's paths; -m --first-parent diffs a merge
@@ -215,9 +236,11 @@ classify_commit() {
     echo deployed
     return
   fi
-  local skipped
-  skipped=$(printf '%s\n' "$paths" | sed '/^$/d' | skip_git check-ignore --no-index --stdin || true)
-  if [ "$(printf '%s\n' "$paths" | sed '/^$/d' | sort)" = "$(printf '%s\n' "$skipped" | sed '/^$/d' | sort)" ]; then
+  local all by_base by_head
+  all=$(printf '%s\n' "$paths" | sed '/^$/d' | sort)
+  by_base=$(printf '%s\n' "$all" | skip_git "$SKIP_BASE" check-ignore --no-index --stdin | sort || true)
+  by_head=$(printf '%s\n' "$all" | skip_git "$SKIP_HEAD" check-ignore --no-index --stdin | sort || true)
+  if [ "$all" = "$by_base" ] && [ "$all" = "$by_head" ]; then
     echo light
   else
     echo deployed
@@ -255,7 +278,7 @@ case "$MODE" in
     ;;
 
   skip-list)
-    active_skip_list
+    skip_list_at HEAD
     ;;
 
   check)
