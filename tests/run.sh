@@ -127,6 +127,18 @@ C5=$(commit GUIDE.MD)
 check "matching is case-sensitive on every OS" \
   bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C5 new'"
 gate record clean "$C5" >/dev/null
+git init -q "$G/empty"
+{ CLAUDE_STATE_DIR="$G/state" "$GATE" skip-list "$G/empty"; echo '!docs/site.md'; } > "$G/default-plus"
+cp "$G/default-plus" "$G/w/.reviewignore"; gitw add .reviewignore; gitw commit -qm "default list plus a re-include"
+gate record clean "$(gitw rev-parse HEAD)" >/dev/null
+C6=$(commit docs/site.md)
+check "a ! line re-includes a file under a skipped folder" \
+  bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C6 new'"
+gate record clean "$C6" >/dev/null
+commit docs/other.md >/dev/null
+commit tests/unit/a.sh >/dev/null
+commit pkg/tests/b.sh >/dev/null
+check "folders in the default list skip their contents at any depth" gate check
 echo '{"diff_hash":"x","passed":true,"walked_commits":[]}' > "$(ls "$G"/state/pre-push-review/*.json)"
 expect_fail "an old-format marker counts as no review" gate check
 expect_fail "recording a commit outside the push range is refused" gate record clean "$(gitw rev-parse origin/main)"

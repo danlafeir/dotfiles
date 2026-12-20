@@ -121,25 +121,26 @@ default_skip_list() {
   cat <<'EOF'
 # Paths /pre-push-review skips. Gitignore syntax: later lines win, and a
 # `!pattern` line brings a path back into review. Paths that match nothing
-# here are reviewed. A change to this file is always reviewed.
+# here are reviewed. A change to this file is always reviewed. Folders are
+# listed as folder/** so a later !folder/file line can bring one file back.
 
 # Documentation
 *.md
 *.mdx
 *.rst
 *.adoc
-/docs/
-/doc/
+/docs/**
+/doc/**
 /LICENSE*
 /CHANGELOG*
 
 # Tests
-test/
-tests/
-__tests__/
-spec/
-testdata/
-fixtures/
+**/test/**
+**/tests/**
+**/__tests__/**
+**/spec/**
+**/testdata/**
+**/fixtures/**
 *_test.go
 *_test.py
 test_*.py
@@ -147,9 +148,9 @@ test_*.py
 *.spec.*
 
 # Build and CI config
-/.github/
+/.github/**
 /.gitlab-ci.yml
-/.circleci/
+/.circleci/**
 Makefile
 /justfile
 /.pre-commit-config.yaml
