@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: architecture-diagram
+expected_outcome: |
+  A README-friendly editable diagram (Mermaid or SVG) showing all five component kinds and their connections.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: topology-3d
+expected_outcome: |
+  A Three.js (or similar) 3D scene with orbit controls showing three layers and the specified switch counts.

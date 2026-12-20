@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: records-pattern-capture
+expected_outcome: |
+  A sequence diagram, and the skill records a transferable pattern about the pastel/short-label preference in references/patterns.md.
