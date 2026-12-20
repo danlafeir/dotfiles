@@ -232,7 +232,7 @@ commit_paths() {
 classify_commit() {
   local paths
   paths=$(commit_paths "$1")
-  if printf '%s\n' "$paths" | grep -qx '\.reviewignore'; then
+  if grep -qx '\.reviewignore' <<< "$paths"; then
     echo deployed
     return
   fi
@@ -317,7 +317,7 @@ case "$MODE" in
 
     IN_RANGE=$(range_commits "$(derive_range)")
     for sha in "${SHAS[@]}"; do
-      printf '%s\n' "$IN_RANGE" | grep -qx "$sha" || { echo "$sha is not in the push range $(derive_range)"; exit 1; }
+      grep -qx "$sha" <<< "$IN_RANGE" || { echo "$sha is not in the push range $(derive_range)"; exit 1; }
     done
 
     FINDINGS=null
