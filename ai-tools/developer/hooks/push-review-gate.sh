@@ -185,11 +185,18 @@ active_skip_list() {
 
 # A throwaway repo whose .gitignore is the active skip list, so
 # `git check-ignore` gives exact gitignore semantics (negation, anchors,
-# directory patterns).
+# directory patterns). It runs with no global or system config, no
+# excludes file and case-sensitive matching: otherwise the user's own
+# ignore patterns would skip paths no list names, and macOS's
+# core.ignoreCase would classify differently than Linux.
+skip_git() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    git -C "$SKIP_REPO" -c core.excludesFile=/dev/null -c core.ignoreCase=false "$@"
+}
 SKIP_REPO=$(mktemp -d)
 cleanup() { rm -rf "$SKIP_REPO"; }
 trap cleanup EXIT
-git -C "$SKIP_REPO" init -q
+skip_git init -q --template=
 active_skip_list > "$SKIP_REPO/.gitignore"
 
 commit_paths() {
@@ -208,7 +215,7 @@ classify_commit() {
     return
   fi
   local skipped
-  skipped=$(printf '%s\n' "$paths" | sed '/^$/d' | git -C "$SKIP_REPO" check-ignore --no-index --stdin || true)
+  skipped=$(printf '%s\n' "$paths" | sed '/^$/d' | skip_git check-ignore --no-index --stdin || true)
   if [ "$(printf '%s\n' "$paths" | sed '/^$/d' | sort)" = "$(printf '%s\n' "$skipped" | sed '/^$/d' | sort)" ]; then
     echo light
   else

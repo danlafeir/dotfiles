@@ -118,6 +118,15 @@ check ".reviewignore negation brings a path back into review" \
 gate record clean "$C3" >/dev/null
 commit notes.md >/dev/null
 check ".reviewignore replaces the built-in list but still skips what it names" gate check
+mkdir -p "$G/home/.config/git"; echo 'build/' > "$G/home/.config/git/ignore"
+C4=$(commit build/x.sh)
+check "the user's global git ignore doesn't skip a path" \
+  bash -c "HOME=$G/home CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C4 new'"
+gate record clean "$C4" >/dev/null
+C5=$(commit GUIDE.MD)
+check "matching is case-sensitive on every OS" \
+  bash -c "CLAUDE_STATE_DIR=$G/state $GATE pending $G/w | grep -q '$C5 new'"
+gate record clean "$C5" >/dev/null
 echo '{"diff_hash":"x","passed":true,"walked_commits":[]}' > "$(ls "$G"/state/pre-push-review/*.json)"
 expect_fail "an old-format marker counts as no review" gate check
 expect_fail "recording a commit outside the push range is refused" gate record clean "$(gitw rev-parse origin/main)"
