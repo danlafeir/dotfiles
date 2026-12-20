@@ -1,0 +1,60 @@
+# Paths /pre-push-review skips. Gitignore syntax: later lines win, and a
+# `!pattern` line brings a path back into review. Paths that match nothing
+# here are reviewed. A change to this file is always reviewed. Folders are
+# listed as folder/** so a later !folder/file line can bring one file back.
+
+# Documentation
+*.md
+*.mdx
+*.rst
+*.adoc
+/docs/**
+/doc/**
+/LICENSE*
+/CHANGELOG*
+
+# Tests
+**/test/**
+**/tests/**
+**/__tests__/**
+**/spec/**
+**/testdata/**
+**/fixtures/**
+*_test.go
+*_test.py
+test_*.py
+*.test.*
+*.spec.*
+
+# Build and CI config
+/.github/**
+/.gitlab-ci.yml
+/.circleci/**
+Makefile
+/justfile
+/.pre-commit-config.yaml
+/.editorconfig
+/.gitignore
+/.gitattributes
+Dockerfile
+Dockerfile.*
+*.dockerfile
+/.dockerignore
+
+# Lockfiles
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+go.sum
+Cargo.lock
+poetry.lock
+uv.lock
+Pipfile.lock
+Gemfile.lock
+composer.lock
+
+# This repo
+# Global agent instructions: AGENTS.md is live as ~/.claude/CLAUDE.md, and
+# CLAUDE.md is what Claude Code loads in this repo. Both are behaviour.
+!/AGENTS.md
+!/CLAUDE.md
