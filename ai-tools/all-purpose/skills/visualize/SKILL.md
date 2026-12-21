@@ -26,7 +26,11 @@ visual starts from your accumulated taste instead of from scratch.
    - decks → the `pptx` skill (or `deck-engine` when the deck is iterative)
    - static diagrams, network graphs, Sankey, 3D → follow `references/modalities.md`
 5. **Check it**: render or open it and look. Labels legible, nothing overlapping,
-   every node/edge traceable to the source information.
+   every node/edge traceable to the source information. If a renderer such as
+   `mmdc` is missing, screenshot with headless Chrome instead (HTML and SVG open
+   directly; for Mermaid, wrap the source in a small page that loads Mermaid from
+   a CDN). If nothing can render it, say so plainly in your reply rather than
+   implying it was checked, and list what a syntax check alone can't confirm.
 6. **Capture the pattern** (below).
 
 ## Shape → form
