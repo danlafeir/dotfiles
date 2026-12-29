@@ -89,6 +89,21 @@ When editing the dotfiles repo (`~/dev/dotfiles`, source of this file), read its
 - Once the user confirms manual setup is done, verify the application behaves correctly at runtime (starts, feature works, logs are clean) without inspecting or printing the actual secret value
 - This is enforced by a PreToolUse hook (`ai-tools/all-purpose/hooks/secret-store-guard.sh`) as a backstop — treat a hook block as confirmation the rule applies, not an obstacle to route around
 
+## Installing dependencies
+
+Treat every package you are about to add, upgrade or run as untrusted until checked. This is about malware and supply-chain compromise at install time; known-CVE scanning of what is already installed is `pre-push-audit`.
+
+- Before `npm|pnpm|yarn add`, `pip|uv add`, `cargo add`, `go get`, `gem`/`bundle add`, `brew install` of an unfamiliar formula, or any `curl | sh` style installer, investigate the exact package and version, and report what you found before installing:
+  - Name: confirm it is the intended package and not a typosquat or lookalike (check spelling, scope/namespace, and the registry page linked from the project's own repo or docs)
+  - Provenance: publisher/maintainers, repository link that matches the published code, age, release history and download volume; be wary of a new package, a recent maintainer or ownership change, or a version published without a matching tag or release
+  - Install-time code: look for `preinstall`/`install`/`postinstall` scripts, `setup.py`/build scripts, and native or binary downloads; read what they do rather than assuming
+  - Advisories: run a real scanner (e.g. `npm audit`, `pip-audit`, `osv-scanner`, `cargo audit`, or Socket/`govulncheck` where available) and use its output, never recalled knowledge, including for malicious-package advisories
+  - Transitive additions: review the new entries the install adds to the lockfile, not only the package you named
+- Install with scripts disabled first where the ecosystem allows it (`--ignore-scripts`, `--no-build-isolation`-style options), review, and only then run the scripts that are needed
+- Pin the resolved version through the lockfile and commit it with the change; do not install with floating `latest` or unpinned ranges for new dependencies
+- If anything looks suspicious, or you cannot verify the package, stop and ask the user: say what was found and what you could not verify. Do not install it, and do not work around the check with another installer or tool
+- Trivial, well-known dependencies already used elsewhere in the repo at the same version need only the advisory and lockfile checks
+
 ## Tests
 
 - Use test failures to signal broken interfaces — if tests break, confirm the change is intentional before proceeding
