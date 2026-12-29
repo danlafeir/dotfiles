@@ -91,18 +91,41 @@ When editing the dotfiles repo (`~/dev/dotfiles`, source of this file), read its
 
 ## Installing dependencies
 
-Treat every package you are about to add, upgrade or run as untrusted until checked. This is about malware and supply-chain compromise at install time; known-CVE scanning of what is already installed is `pre-push-audit`.
+Treat every package you are about to add, upgrade or run as untrusted until checked. This is about malware and supply-chain compromise at install time; known-CVE scanning of what is already installed is `pre-push-audit`. Scrutiny scales with how much trust is being extended: a new dependency gets the full investigation, an update to one already in use gets a lighter, diff-focused one.
 
-- Before `npm|pnpm|yarn add`, `pip|uv add`, `cargo add`, `go get`, `gem`/`bundle add`, `brew install` of an unfamiliar formula, or any `curl | sh` style installer, investigate the exact package and version, and report what you found before installing:
-  - Name: confirm it is the intended package and not a typosquat or lookalike (check spelling, scope/namespace, and the registry page linked from the project's own repo or docs)
-  - Provenance: publisher/maintainers, repository link that matches the published code, age, release history and download volume; be wary of a new package, a recent maintainer or ownership change, or a version published without a matching tag or release
-  - Install-time code: look for `preinstall`/`install`/`postinstall` scripts, `setup.py`/build scripts, and native or binary downloads; read what they do rather than assuming
-  - Advisories: run a real scanner (e.g. `npm audit`, `pip-audit`, `osv-scanner`, `cargo audit`, or Socket/`govulncheck` where available) and use its output, never recalled knowledge, including for malicious-package advisories
-  - Transitive additions: review the new entries the install adds to the lockfile, not only the package you named
-- Install with scripts disabled first where the ecosystem allows it (`--ignore-scripts`, `--no-build-isolation`-style options), review, and only then run the scripts that are needed
-- Pin the resolved version through the lockfile and commit it with the change; do not install with floating `latest` or unpinned ranges for new dependencies
+Applies to `npm|pnpm|yarn add`, `pip|uv add`, `cargo add`, `go get`, `gem`/`bundle add`, `brew install` of an unfamiliar formula, any `curl | sh` style installer, and the upgrade equivalents. Report what you found before installing.
+
+### New dependency (full scrutiny)
+
+Reported issues only catch what someone has already found, so do not rely on them. Establish for yourself that the code is safe:
+
+- Name: confirm it is the intended package and not a typosquat or lookalike (spelling, scope/namespace, the registry page linked from the project's own repo or docs)
+- Source review, without trusting the registry listing: fetch the published artifact (`npm pack`/`npm view <pkg> dist.tarball`, `pip download --no-deps`, `cargo vendor` in a scratch project, `go mod download`) into a scratch directory and read it without installing or executing it. Do not run the install, import it, or run its build there. Look for:
+  - install-time code: `preinstall`/`install`/`postinstall`, `setup.py`, `build.rs`, `conftest.py`, `.pth` files, native or binary downloads
+  - network calls, process spawning, `eval`/`exec`/dynamic `require`/`import`, base64 or otherwise obfuscated blobs, minified or bundled code with no readable source
+  - reads of environment variables, SSH keys, cloud credentials, browser or wallet data, shell history, or `.env`/credential files
+  - writes outside its own directory (shell rc files, cron, git hooks, `~/.ssh`)
+- Compare the published artifact with the upstream repository at the tagged release (diff file lists and contents); published code that is not in the repo, or a release with no matching tag, is a red flag
+- If source cannot be read (binary-only, obfuscated, closed), say so and treat that as unverified; prefer an alternative with readable source, or ask the user
+- Provenance as a supporting signal only: publisher/maintainers, age, release history, ownership changes, download volume. A clean reputation does not replace reading the code
+- Run a real scanner (`npm audit`, `pip-audit`, `osv-scanner`, `cargo audit`, Socket/`govulncheck` where available) and use its output, never recalled knowledge; treat a clean result as the absence of reports, not evidence of safety
+- Review the transitive packages the install adds to the lockfile, applying the same source review to any that are new to the repo and carry install scripts or native code
+- Install with scripts disabled first where the ecosystem allows it (`--ignore-scripts`), then run only the scripts you reviewed and need
+- Pin the resolved version through the lockfile and commit it with the change; no floating `latest` or unpinned ranges
+
+### Updating an existing dependency (lighter scrutiny)
+
+The package is already trusted, so check what changed rather than re-vetting it:
+
+- Diff the new version against the one in use (`npm diff`, `pip download` both and `diff -r`, `cargo vendor` both versions and `diff -r`, `go mod download` both) and read the changes, concentrating on added or changed install scripts, new network or process calls, new dependencies, and obfuscated additions
+- Check for a maintainer or publisher change since the current version, and an unexpected jump in size or file list
+- Run the scanner and review new transitive entries in the lockfile; apply the new-dependency review to any that are new to the repo
+- Skip the full source read when the diff is small and clean
+
+### Always
+
 - If anything looks suspicious, or you cannot verify the package, stop and ask the user: say what was found and what you could not verify. Do not install it, and do not work around the check with another installer or tool
-- Trivial, well-known dependencies already used elsewhere in the repo at the same version need only the advisory and lockfile checks
+- Never execute downloaded package code to inspect it; inspect it as text
 
 ## Tests
 
